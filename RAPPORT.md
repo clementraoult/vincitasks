@@ -52,7 +52,19 @@ Dépôt : https://github.com/clementraoult/vincitasks
 
 - Durée du pipeline avant / après cache :
 
-  Avant cache : 8 s pour le job, dont 3 s de `pip install`. Après cache : à mesurer.
+  Cache pip de `actions/setup-python` activé (`cache: pip`, clé calculée sur `requirements-dev.txt`). Durée de l'étape `pip install -r requirements-dev.txt`, relevée dans les trois jobs du workflow :
+
+  | Job | Sans cache | Premier passage | Second passage |
+  |---|---|---|---|
+  | `lint` | 6 s | 3 s | 2 s |
+  | `test (3.11)` | 4 s | 4 s | 3 s |
+  | `test (3.12)` | 4 s | 4 s | 3 s |
+
+  Sans cache : exécution sur `main` après la fusion de la PR n°6. Premier et second passages : exécution n°13 (PR n°7), puis sa relance.
+
+  Au premier passage, les logs indiquent « pip cache is not found » : pip télécharge tout et le cache (environ 15 Mo) est enregistré en fin de job. Seul `test (3.12)` trouve déjà un cache, celui que `lint` vient de créer avec la même version de Python. Au second passage, les trois jobs affichent « Cache restored successfully ».
+
+  Le gain est d'environ une seconde par job, soit à peine plus que la précision de la mesure (GitHub affiche les durées à la seconde). Deux raisons : le cache évite le téléchargement des paquets mais pas leur installation, que pip refait à chaque exécution, et le projet n'a que quatre dépendances directes, légères. Le cache devient rentable quand les dépendances sont nombreuses ou lourdes.
 
 - Difficultés rencontrées :
 
