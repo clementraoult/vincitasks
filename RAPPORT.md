@@ -160,6 +160,44 @@ Les commits signés (`7bc1580`) et les commits de fusion créés par GitHub port
 
 ## Jour 2 – Build, versionnement et déploiement continu
 
+### Image Docker (TP 2A, étapes 1 et 2)
+
+`Dockerfile` multi-stage sur `python:3.12-slim`, utilisateur non root (UID 10001), gunicorn sur le port 8000, `HEALTHCHECK` sur `/health`.
+
+Test en local de `vincitasks:local` (construite avec `APP_VERSION=0.0.1-local`) :
+
+| Vérification | Résultat |
+|---|---|
+| `curl /health` | `{"status":"ok","version":"0.0.1-local"}` |
+| `docker exec vt id` | `uid=10001(vincitasks) gid=10001(vincitasks)` |
+| État du `HEALTHCHECK` | `healthy` |
+
+Taille des images (`docker images`) :
+
+| Image de base | Taille |
+|---|---|
+| `python:3.12-slim` | 196 Mo |
+| `python:3.12` | 1,64 Go |
+
+L'image complète est environ 8 fois plus lourde : elle embarque des compilateurs et des outils système inutiles à l'exécution.
+
+### Publication de l'image (TP 2A, étapes 3 et 4)
+
+Workflow `CD` (`.github/workflows/cd.yml`), job `image`, permissions `contents: read` et `packages: write`. Image publiée sur `ghcr.io/clementraoult/vincitasks`.
+
+| Déclencheur | Tags publiés | Durée du job |
+|---|---|---|
+| Fusion de la PR n°14 dans `main` | `sha-40b0e88` | 42 s |
+| Tag git `v1.0.0` | `1.0.0`, `latest`, `sha-40b0e88` | 34 s, couches reprises du cache (`CACHED`) |
+
+Digest de l'image `1.0.0` :
+
+```
+sha256:e789d79db3a746dc9fa6e7e4edc109b4b80053a8ac7b73a5fa446d22ed185aca
+```
+
+Différence entre un tag et un digest : un tag est un nom lisible que l'on peut déplacer d'une image à une autre, alors qu'un digest est l'empreinte du contenu de l'image et ne peut désigner que celle-là. Ici, le tag `sha-40b0e88` désignait d'abord l'image `sha256:029e698b…` construite depuis `main`, puis l'image `sha256:e789d79d…` après le push du tag `v1.0.0`.
+
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
