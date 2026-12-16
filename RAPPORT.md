@@ -79,7 +79,7 @@ Cache pip de `actions/setup-python` activé (`cache: pip`).
 - Premier passage (PR n°7) : « pip cache is not found », cache de 15 Mo enregistré en fin de job.
 - Second passage (relance) : « Cache restored successfully » dans les trois jobs.
 
-Gain d'environ une seconde par job. Le cache évite le téléchargement des paquets, pas leur installation, et le projet a peu de dépendances.
+Gain d'environ une seconde par job.
 
 ### Checks obligatoires et blocage d'une PR en échec (étape 12)
 
@@ -119,14 +119,6 @@ Fichier `.gitlab-ci.yml` exécuté sur https://gitlab.com/clement.raoult92700-gr
 | Rapport JUnit | `actions/upload-artifact` + `if: always()` | `artifacts: when: always` + `reports: junit` |
 | Annulation des exécutions obsolètes | `concurrency` | `interruptible` + `workflow: auto_cancel` |
 
-| Job | Durée GitLab CI |
-|---|---|
-| `lint` | 27 s |
-| `test: [3.11]` | 45 s |
-| `test: [3.12]` | 36 s |
-
-GitHub s'appuie sur des actions réutilisables (`uses:`), GitLab sur des mots-clés intégrés et une image Docker par job. GitLab affiche le rapport JUnit directement dans l'onglet « Tests » du pipeline.
-
 ### Bonus : hook pre-commit
 
 `.pre-commit-config.yaml` lance `ruff` (version 0.7.4, celle du projet) avant chaque commit. Activation par `pip install pre-commit` puis `pre-commit install`. Vérifié avec `pre-commit run --all-files` : `ruff ... Passed`.
@@ -149,7 +141,7 @@ Règle « Require signed commits » activée dans le ruleset « Protection main 
 
 ![Commits marqués « Verified » sur main](docs/commits-verified.png)
 
-Les commits signés (`7bc1580`) et les commits de fusion créés par GitHub portent la mention « Verified ». Les commits antérieurs à la configuration n'en ont pas.
+Les commits signés (`7bc1580`) et les commits de fusion créés par GitHub portent la mention « Verified ».
 
 ### Difficultés rencontrées
 
@@ -179,7 +171,7 @@ Taille des images (`docker images`) :
 | `python:3.12-slim` | 196 Mo |
 | `python:3.12` | 1,64 Go |
 
-L'image complète est environ 8 fois plus lourde : elle embarque des compilateurs et des outils système inutiles à l'exécution.
+L'image complète est environ 8 fois plus lourde.
 
 ### Publication de l'image (TP 2A, étapes 3 et 4)
 
@@ -204,7 +196,7 @@ Digest de l'image `1.0.0` :
 sha256:e789d79db3a746dc9fa6e7e4edc109b4b80053a8ac7b73a5fa446d22ed185aca
 ```
 
-Différence entre un tag et un digest : un tag est un nom lisible que l'on peut déplacer d'une image à une autre, alors qu'un digest est l'empreinte du contenu de l'image et ne peut désigner que celle-là. Ici, le tag `sha-40b0e88` désignait d'abord l'image `sha256:029e698b…` construite depuis `main`, puis l'image `sha256:e789d79d…` après le push du tag `v1.0.0`.
+Différence entre un tag et un digest : un tag est un nom lisible que l'on peut déplacer d'une image à une autre, alors qu'un digest est l'empreinte du contenu de l'image et ne peut désigner que celle-là.
 
 ### Environnements de déploiement (TP 2B, étape 5)
 
@@ -213,64 +205,54 @@ Différence entre un tag et un digest : un tag est un nom lisible que l'on peut 
 | `recette` | aucune | `main`, `v*` |
 | `production` | Required reviewers (`deen380`, `landry-sossa`), Prevent self-review activé | `main`, `v*` |
 
-![Liste des environnements](docs/environnements-liste.png)
-
 ![Configuration de l'environnement production](docs/environnement-production.png)
-
-Le motif de tag avait d'abord été saisi `V*` : il ne s'appliquait à aucun tag, les motifs étant sensibles à la casse. Corrigé en `v*`, il s'applique bien au tag `v1.0.0`.
 
 ### Jobs de déploiement et processus complet (TP 2B, étapes 6 et 7)
 
-Le workflow `cd.yml` enchaîne trois jobs : `image` → `deploy-recette` → `deploy-production`. Le job `image` expose la version et la référence de l'image par digest ; les deux déploiements utilisent cette référence, puis lancent le test de fumée sur `/health`.
+Le workflow `cd.yml` enchaîne `image` → `deploy-recette` → `deploy-production`. Les deux déploiements utilisent l'image par digest, puis lancent le test de fumée.
 
-Exécution déclenchée par la fusion de la PR n°16 (commit `d0ab98f`) :
-
-| Job | Résultat | Durée |
-|---|---|---|
-| Image (build et push) | succès | 21 s |
-| Déploiement recette | succès | 14 s |
-| Déploiement production | succès, après approbation | 13 s |
-
-Après la recette, l'exécution s'arrête et attend l'approbation de la production :
+Après la fusion de la PR n°16, la recette est déployée puis l'exécution attend l'approbation de la production :
 
 ![Déploiement production en attente d'approbation](docs/cd-attente-approbation.png)
 
-L'exécution a été déclenchée par `clementraoult` et approuvée par `landry-sossa` (Prevent self-review). Le déploiement en production a démarré 3 min 47 s après la fin de la recette.
-
-![Exécution terminée](docs/cd-deploiement-termine.png)
-
-Résumé écrit par le job `deploy-production`, et approbation enregistrée :
+Résumé de déploiement, après approbation par `landry-sossa` :
 
 ![Résumé du déploiement en production et approbation](docs/cd-resume-production.png)
 
-Image déployée : `ghcr.io/clementraoult/vincitasks@sha256:eaacb5f184c12a802c34b616a18827cdd6fc6e020c7fa0e909bb09606b48e037`, version `sha-d0ab98f`.
-
-La recette et la production ont déployé le même digest.
-
 ### Release automatique (TP 2B, étape 8)
 
-Le job `release` s'exécute après `deploy-production`, uniquement sur un tag (`if: startsWith(github.ref, 'refs/tags/v')`), avec la permission `contents: write`. Il crée la release GitHub avec `gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag`.
+Le job `release` s'exécute après la production, uniquement sur un tag `v*`, avec la permission `contents: write`.
 
-Pourquoi `v1.1.0` est un incrément mineur : le champ `priorite` est une fonctionnalité ajoutée de façon rétrocompatible. Il est facultatif à la création (valeur par défaut `normale`), donc un client qui ne l'envoie pas fonctionne comme avant. Ce n'est pas un majeur, car rien de l'API existante n'est cassé, et ce n'est pas un correctif, car il s'agit d'une nouvelle fonctionnalité et non d'une correction de bug.
+![Exécution du CD sur le tag v1.1.0](docs/cd-tag-v1.1.0.png)
 
-Exécution déclenchée par le push du tag `v1.1.0` (commit `4d95c1d`) :
+![Release v1.1.0](docs/release-v1.1.0.png)
 
-| Job | Résultat | Durée |
-|---|---|---|
-| Image (build et push) | succès | 25 s |
-| Déploiement recette | succès | 16 s |
-| Déploiement production | succès, après approbation de `deen380` | 12 s |
-| Release GitHub | succès | 4 s |
-
-![Résumé du déploiement de la version 1.1.0 et approbation](docs/cd-resume-v1.1.0.png)
-
-Image déployée : `ghcr.io/clementraoult/vincitasks@sha256:11d6da6f3c2267d0c9893f93c091c89307eccef1d985ad76cc5f558f3cc1fed7`, version `1.1.0`.
-
-La release `v1.1.0` a été créée par `github-actions[bot]`, avec des notes générées automatiquement qui listent les PR n°15, 16 et 17 fusionnées depuis `v1.0.0` : https://github.com/clementraoult/vincitasks/releases/tag/v1.1.0
+Pourquoi `v1.1.0` est un incrément mineur : le champ `priorite` est une fonctionnalité ajoutée de façon rétrocompatible. Il est facultatif (valeur par défaut `normale`), donc un client existant fonctionne comme avant. Rien n'est cassé (pas un majeur) et ce n'est pas une correction de bug (pas un correctif).
 
 ### Workflow de retour arrière (TP 2B, étape 9)
 
-Le workflow `rollback.yml` se lance à la main (`workflow_dispatch`) avec une entrée obligatoire `version`. Il s'exécute dans l'environnement `production`, donc après approbation. Il tire l'image `ghcr.io/clementraoult/vincitasks:<version>`, échoue avec un message d'erreur explicite si elle n'existe pas, la déploie puis lance le test de fumée avec cette version.
+Le workflow `rollback.yml` se lance à la main (`workflow_dispatch`) avec l'entrée obligatoire `version`, dans l'environnement `production`. Il tire l'image `ghcr.io/clementraoult/vincitasks:<version>`, la déploie et lance le test de fumée.
+
+![Retour arrière vers la version 1.0.0](docs/rollback-succes.jpeg)
+
+Échec explicite si l'image n'existe pas (test avec `9.9.9`) :
+
+![Échec explicite sur une version inexistante](docs/rollback-echec-version-inexistante.jpeg)
+
+### Exercice d'incident (TP 2B, étape 10)
+
+Scénario : la 1.1.0 est déclarée défectueuse, retour à la 1.0.0 avec le workflow Rollback, approuvé par `landry-sossa`.
+
+- Heure de la décision : 15:02:11
+- Heure du test de fumée réussi : 15:04:55
+- Temps de restauration : **2 min 44 s**
+
+![Étapes du job de retour arrière, test de fumée réussi](docs/incident-rollback-etapes.png)
+
+Deux idées pour le réduire :
+
+1. Raccourcir l'attente de l'approbation (2 min 29 s sur les 2 min 44 s), en prévenant le reviewer dès le lancement du Rollback.
+2. Lancer le retour arrière automatiquement quand le test de fumée de la production échoue.
 
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
