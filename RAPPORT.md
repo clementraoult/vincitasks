@@ -254,6 +254,18 @@ Deux idées pour le réduire :
 1. Raccourcir l'attente de l'approbation (2 min 29 s sur les 2 min 44 s), en prévenant le reviewer dès le lancement du Rollback.
 2. Lancer le retour arrière automatiquement quand le test de fumée de la production échoue.
 
+### Bonus : docker-compose
+
+`docker-compose.yml` construit l'image et publie le port 8000. Lancement en une commande : `docker compose up -d --build`. Vérifié en local : `/health` répond `{"status":"ok","version":"local"}`.
+
+### Bonus : manifeste Kubernetes
+
+`k8s/vincitasks.yaml` contient un Deployment (2 réplicas, stratégie `RollingUpdate` avec `maxSurge: 1` et `maxUnavailable: 0`, `readinessProbe` HTTP sur `/health`) et un Service (port 80 vers 8000). Le manifeste n'a pas été appliqué sur un cluster.
+
+### Bonus : release-please
+
+`.github/workflows/release-please.yml` lance `googleapis/release-please-action` à chaque push sur `main`. L'action calcule la prochaine version à partir des commits conventionnels (`fix:` → correctif, `feat:` → mineur) et ouvre une PR de release ; la fusion de cette PR crée le tag et la release.
+
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
