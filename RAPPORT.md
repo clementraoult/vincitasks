@@ -18,6 +18,7 @@ Ruleset « Protection main », statut Active, cible : branche par défaut (`main
 | Require review from Code Owners | Modification d'un fichier sensible (`.github/workflows/`) sans l'accord de son responsable. |
 | Require conversation resolution before merging | Remarque d'un relecteur ignorée au moment de la fusion. |
 | Require status checks to pass, branche à jour exigée | Fusion d'un code qui ne passe pas le lint ou les tests. |
+| Require signed commits | Commit attribué à un membre de l'équipe par quelqu'un d'autre (nom et email falsifiés). |
 | Liste de contournement (bypass list) vide | Compte privilégié ou compromis qui passerait outre les règles. |
 
 ### Preuve du refus de push direct
@@ -141,6 +142,14 @@ git config commit.gpgsign true
 ```
 
 La même clé publique est déclarée sur GitHub avec le type « Signing Key ».
+
+Règle « Require signed commits » activée dans le ruleset « Protection main » :
+
+![Ruleset : Require signed commits](docs/ruleset-commits-signes.png)
+
+![Commits marqués « Verified » sur main](docs/commits-verified.png)
+
+Les commits signés (`7bc1580`) et les commits de fusion créés par GitHub portent la mention « Verified ». Les commits antérieurs à la configuration n'en ont pas.
 
 ### Difficultés rencontrées
 
