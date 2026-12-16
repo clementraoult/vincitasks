@@ -1,0 +1,35 @@
+name: Rollback
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version à redéployer (exemple 1.0.0)
+        required: true
+        type: string
+jobs:
+  rollback:
+    name: Retour arrière production
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      VERSION: ${{ inputs.version }}
+      IMAGE: ghcr.io/${{ github.repository }}:${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Récupération de l'image
+        run: |
+          if ! docker pull "$IMAGE"; then
+            echo "::error::L'image $IMAGE n'existe pas, retour arrière impossible"
+            exit 1
+          fi
+      - run: bash scripts/deploy.sh production "$IMAGE"
+      - run: bash scripts/smoke-test.sh "$VERSION"
+      - run: echo "Retour arrière vers $IMAGE effectué par $GITHUB_ACTOR" >> "$GITHUB_STEP_SUMMARY"
