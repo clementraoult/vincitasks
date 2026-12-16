@@ -253,6 +253,25 @@ Le job `release` s'exécute après `deploy-production`, uniquement sur un tag (`
 
 Pourquoi `v1.1.0` est un incrément mineur : le champ `priorite` est une fonctionnalité ajoutée de façon rétrocompatible. Il est facultatif à la création (valeur par défaut `normale`), donc un client qui ne l'envoie pas fonctionne comme avant. Ce n'est pas un majeur, car rien de l'API existante n'est cassé, et ce n'est pas un correctif, car il s'agit d'une nouvelle fonctionnalité et non d'une correction de bug.
 
+Exécution déclenchée par le push du tag `v1.1.0` (commit `4d95c1d`) :
+
+| Job | Résultat | Durée |
+|---|---|---|
+| Image (build et push) | succès | 25 s |
+| Déploiement recette | succès | 16 s |
+| Déploiement production | succès, après approbation de `deen380` | 12 s |
+| Release GitHub | succès | 4 s |
+
+![Résumé du déploiement de la version 1.1.0 et approbation](docs/cd-resume-v1.1.0.png)
+
+Image déployée : `ghcr.io/clementraoult/vincitasks@sha256:11d6da6f3c2267d0c9893f93c091c89307eccef1d985ad76cc5f558f3cc1fed7`, version `1.1.0`.
+
+La release `v1.1.0` a été créée par `github-actions[bot]`, avec des notes générées automatiquement qui listent les PR n°15, 16 et 17 fusionnées depuis `v1.0.0` : https://github.com/clementraoult/vincitasks/releases/tag/v1.1.0
+
+### Workflow de retour arrière (TP 2B, étape 9)
+
+Le workflow `rollback.yml` se lance à la main (`workflow_dispatch`) avec une entrée obligatoire `version`. Il s'exécute dans l'environnement `production`, donc après approbation. Il tire l'image `ghcr.io/clementraoult/vincitasks:<version>`, échoue avec un message d'erreur explicite si elle n'existe pas, la déploie puis lance le test de fumée avec cette version.
+
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
