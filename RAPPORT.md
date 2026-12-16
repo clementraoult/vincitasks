@@ -219,6 +219,40 @@ Différence entre un tag et un digest : un tag est un nom lisible que l'on peut 
 
 Le motif de tag avait d'abord été saisi `V*` : il ne s'appliquait à aucun tag, les motifs étant sensibles à la casse. Corrigé en `v*`, il s'applique bien au tag `v1.0.0`.
 
+### Jobs de déploiement et processus complet (TP 2B, étapes 6 et 7)
+
+Le workflow `cd.yml` enchaîne trois jobs : `image` → `deploy-recette` → `deploy-production`. Le job `image` expose la version et la référence de l'image par digest ; les deux déploiements utilisent cette référence, puis lancent le test de fumée sur `/health`.
+
+Exécution déclenchée par la fusion de la PR n°16 (commit `d0ab98f`) :
+
+| Job | Résultat | Durée |
+|---|---|---|
+| Image (build et push) | succès | 21 s |
+| Déploiement recette | succès | 14 s |
+| Déploiement production | succès, après approbation | 13 s |
+
+Après la recette, l'exécution s'arrête et attend l'approbation de la production :
+
+![Déploiement production en attente d'approbation](docs/cd-attente-approbation.png)
+
+L'exécution a été déclenchée par `clementraoult` et approuvée par `landry-sossa` (Prevent self-review). Le déploiement en production a démarré 3 min 47 s après la fin de la recette.
+
+![Exécution terminée](docs/cd-deploiement-termine.png)
+
+Résumé écrit par le job `deploy-production`, et approbation enregistrée :
+
+![Résumé du déploiement en production et approbation](docs/cd-resume-production.png)
+
+Image déployée : `ghcr.io/clementraoult/vincitasks@sha256:eaacb5f184c12a802c34b616a18827cdd6fc6e020c7fa0e909bb09606b48e037`, version `sha-d0ab98f`.
+
+La recette et la production ont déployé le même digest.
+
+### Release automatique (TP 2B, étape 8)
+
+Le job `release` s'exécute après `deploy-production`, uniquement sur un tag (`if: startsWith(github.ref, 'refs/tags/v')`), avec la permission `contents: write`. Il crée la release GitHub avec `gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag`.
+
+Pourquoi `v1.1.0` est un incrément mineur : le champ `priorite` est une fonctionnalité ajoutée de façon rétrocompatible. Il est facultatif à la création (valeur par défaut `normale`), donc un client qui ne l'envoie pas fonctionne comme avant. Ce n'est pas un majeur, car rien de l'API existante n'est cassé, et ce n'est pas un correctif, car il s'agit d'une nouvelle fonctionnalité et non d'une correction de bug.
+
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
