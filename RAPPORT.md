@@ -266,6 +266,10 @@ Deux idées pour le réduire :
 
 `.github/workflows/release-please.yml` lance `googleapis/release-please-action` à chaque push sur `main`. L'action calcule la prochaine version à partir des commits conventionnels (`fix:` → correctif, `feat:` → mineur) et ouvre une PR de release ; la fusion de cette PR crée le tag et la release.
 
+Résultat : depuis `v1.1.0`, `main` a reçu des commits `feat:`, l'action a donc calculé la version `1.2.0` (incrément mineur) et ouvert la PR n°21.
+
+![PR de release 1.2.0 ouverte par release-please](docs/release-please-pr.png)
+
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
