@@ -206,6 +206,19 @@ sha256:e789d79db3a746dc9fa6e7e4edc109b4b80053a8ac7b73a5fa446d22ed185aca
 
 Différence entre un tag et un digest : un tag est un nom lisible que l'on peut déplacer d'une image à une autre, alors qu'un digest est l'empreinte du contenu de l'image et ne peut désigner que celle-là. Ici, le tag `sha-40b0e88` désignait d'abord l'image `sha256:029e698b…` construite depuis `main`, puis l'image `sha256:e789d79d…` après le push du tag `v1.0.0`.
 
+### Environnements de déploiement (TP 2B, étape 5)
+
+| Environnement | Règles de protection | Branches et tags autorisés |
+|---|---|---|
+| `recette` | aucune | `main`, `v*` |
+| `production` | Required reviewers (`deen380`, `landry-sossa`), Prevent self-review activé | `main`, `v*` |
+
+![Liste des environnements](docs/environnements-liste.png)
+
+![Configuration de l'environnement production](docs/environnement-production.png)
+
+Le motif de tag avait d'abord été saisi `V*` : il ne s'appliquait à aucun tag, les motifs étant sensibles à la casse. Corrigé en `v*`, il s'applique bien au tag `v1.0.0`.
+
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
