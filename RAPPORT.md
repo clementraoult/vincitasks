@@ -100,6 +100,34 @@ La PR est approuvée, mais `Tests (Python 3.11)` échoue et `Tests (Python 3.12)
 
 - Bloc `concurrency` (`group: ci-${{ github.ref }}`, `cancel-in-progress: true`) : un nouveau commit sur une branche annule l'exécution encore en cours sur cette branche.
 
+### Bonus : équivalent GitLab CI
+
+Fichier `.gitlab-ci.yml` exécuté sur https://gitlab.com/clement.raoult92700-group/vincitasks : pipeline n°3206846782 au vert, 3 jobs, 18 tests remontés dans le rapport JUnit (9 par version de Python).
+
+| Élément | GitHub Actions | GitLab CI |
+|---|---|---|
+| Fichier | `.github/workflows/ci.yml` | `.gitlab-ci.yml` à la racine |
+| Déclenchement | `on: push / pull_request` | `workflow: rules` |
+| Environnement | `runs-on: ubuntu-latest` + `actions/setup-python` | `image: python:3.12` (conteneur Docker) |
+| Récupération du code | étape `actions/checkout` | automatique |
+| Ordre des jobs | `needs: lint` | `stages` et `needs: [lint]` |
+| Matrice | `strategy: matrix` | `parallel: matrix` |
+| Cache pip | `cache: pip` dans `setup-python` | bloc `cache` (`key: files`, `paths`) |
+| Rapport JUnit | `actions/upload-artifact` + `if: always()` | `artifacts: when: always` + `reports: junit` |
+| Annulation des exécutions obsolètes | `concurrency` | `interruptible` + `workflow: auto_cancel` |
+
+| Job | Durée GitLab CI |
+|---|---|
+| `lint` | 27 s |
+| `test: [3.11]` | 45 s |
+| `test: [3.12]` | 36 s |
+
+GitHub s'appuie sur des actions réutilisables (`uses:`), GitLab sur des mots-clés intégrés et une image Docker par job. GitLab affiche le rapport JUnit directement dans l'onglet « Tests » du pipeline.
+
+### Bonus : hook pre-commit
+
+`.pre-commit-config.yaml` lance `ruff` (version 0.7.4, celle du projet) avant chaque commit. Activation par `pip install pre-commit` puis `pre-commit install`. Vérifié avec `pre-commit run --all-files` : `ruff ... Passed`.
+
 ### Difficultés rencontrées
 
 - Indentation YAML perdue en copiant `ci.yml` depuis le sujet : les deux premières exécutions ont échoué en 0 s.
