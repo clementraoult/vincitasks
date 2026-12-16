@@ -142,6 +142,10 @@ git config commit.gpgsign true
 
 La même clé publique est déclarée sur GitHub avec le type « Signing Key ».
 
+![Commits marqués « Verified » sur main](docs/commits-verified.png)
+
+Les commits signés (`7bc1580`) et les commits de fusion créés par GitHub portent la mention « Verified ». Les commits antérieurs à la configuration n'en ont pas.
+
 ### Difficultés rencontrées
 
 - Indentation YAML perdue en copiant `ci.yml` depuis le sujet : les deux premières exécutions ont échoué en 0 s.
