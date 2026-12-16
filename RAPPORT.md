@@ -130,6 +130,18 @@ GitHub s'appuie sur des actions réutilisables (`uses:`), GitLab sur des mots-cl
 
 `.pre-commit-config.yaml` lance `ruff` (version 0.7.4, celle du projet) avant chaque commit. Activation par `pip install pre-commit` puis `pre-commit install`. Vérifié avec `pre-commit run --all-files` : `ruff ... Passed`.
 
+### Bonus : commits signés
+
+Signature des commits par clé SSH, configurée dans le dépôt :
+
+```bash
+git config gpg.format ssh
+git config user.signingkey ~/.ssh/id_ed25519_perso.pub
+git config commit.gpgsign true
+```
+
+La même clé publique est déclarée sur GitHub avec le type « Signing Key ».
+
 ### Difficultés rencontrées
 
 - Indentation YAML perdue en copiant `ci.yml` depuis le sujet : les deux premières exécutions ont échoué en 0 s.
