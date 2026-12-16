@@ -53,6 +53,17 @@ Exécution n°3 du workflow `CI`, à l'ouverture de la PR n°4, au vert.
 
 Pourquoi cette durée compte : l'auteur est prévenu pendant qu'il travaille encore sur le changement et corrige aussitôt, avant la revue et avant `main`.
 
+### Workflow en deux jobs avec matrice (étape 10)
+
+![Graphe du workflow : Lint (ruff), puis la matrice de tests, 2 artefacts](docs/workflow-graphe.png)
+
+- Job `Lint (ruff)`, puis job de tests qui en dépend (`needs: lint`).
+- Tests exécutés en matrice sur Python 3.11 et 3.12.
+- Permissions limitées à `contents: read`.
+- Rapport JUnit archivé par `actions/upload-artifact@v4` avec `if: always()` : 2 artefacts par exécution, un par version de Python.
+
+![Étapes du job Tests (Python 3.11)](docs/workflow-etapes-test.png)
+
 ### Durée de `pip install` avant / après cache (étape 11)
 
 Cache pip de `actions/setup-python` activé (`cache: pip`).
@@ -84,6 +95,9 @@ La PR est approuvée, mais `Tests (Python 3.11)` échoue et `Tests (Python 3.12)
 ### Badge et annulation des exécutions obsolètes (étape 13)
 
 - Badge `CI` ajouté en haut du `README.md`.
+
+  ![Badge CI « passing » en haut du README](docs/badge-ci.png)
+
 - Bloc `concurrency` (`group: ci-${{ github.ref }}`, `cancel-in-progress: true`) : un nouveau commit sur une branche annule l'exécution encore en cours sur cette branche.
 
 ### Difficultés rencontrées
