@@ -190,6 +190,10 @@ Workflow `CD` (`.github/workflows/cd.yml`), job `image`, permissions `contents: 
 | Fusion de la PR n°14 dans `main` | `sha-40b0e88` | 42 s |
 | Tag git `v1.0.0` | `1.0.0`, `latest`, `sha-40b0e88` | 34 s, couches reprises du cache (`CACHED`) |
 
+Tag git `v1.0.0`, posé sur le commit `40b0e88` :
+
+![Tag git v1.0.0 sur GitHub](docs/tag-git-v1.0.0.png)
+
 Digest de l'image `1.0.0` :
 
 ```
