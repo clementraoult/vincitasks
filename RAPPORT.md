@@ -104,6 +104,8 @@ La PR est approuvée, mais `Tests (Python 3.11)` échoue et `Tests (Python 3.12)
 
 Fichier `.gitlab-ci.yml` exécuté sur https://gitlab.com/clement.raoult92700-group/vincitasks : pipeline n°3206846782 au vert, 3 jobs, 18 tests remontés dans le rapport JUnit (9 par version de Python).
 
+![Pipeline GitLab au vert : stage lint puis stage test, 18 tests](docs/pipeline-gitlab.png)
+
 | Élément | GitHub Actions | GitLab CI |
 |---|---|---|
 | Fichier | `.github/workflows/ci.yml` | `.gitlab-ci.yml` à la racine |
