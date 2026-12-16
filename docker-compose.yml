@@ -1,0 +1,8 @@
+services:
+  vincitasks:
+    build:
+      context: .
+      args:
+        APP_VERSION: local
+    ports:
+      - "${VINCITASKS_PORT:-8000}:8000"
