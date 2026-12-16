@@ -95,6 +95,9 @@ La PR est approuvée, mais `Tests (Python 3.11)` échoue et `Tests (Python 3.12)
 ### Badge et annulation des exécutions obsolètes (étape 13)
 
 - Badge `CI` ajouté en haut du `README.md`.
+
+  ![Badge CI « passing » en haut du README](docs/badge-ci.png)
+
 - Bloc `concurrency` (`group: ci-${{ github.ref }}`, `cancel-in-progress: true`) : un nouveau commit sur une branche annule l'exécution encore en cours sur cette branche.
 
 ### Difficultés rencontrées
