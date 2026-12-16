@@ -1,0 +1,46 @@
+stages:
+  - lint
+  - test
+
+workflow:
+  auto_cancel:
+    on_new_commit: interruptible
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+default:
+  interruptible: true
+  cache:
+    key:
+      files:
+        - requirements-dev.txt
+    paths:
+      - .cache/pip
+
+lint:
+  stage: lint
+  image: python:3.12
+  script:
+    - pip install -r requirements-dev.txt
+    - ruff check .
+
+test:
+  stage: test
+  needs: [lint]
+  image: python:$PYTHON_VERSION
+  parallel:
+    matrix:
+      - PYTHON_VERSION: ["3.11", "3.12"]
+  script:
+    - pip install -r requirements-dev.txt
+    - pytest --junitxml=rapport-tests.xml
+  artifacts:
+    when: always
+    paths:
+      - rapport-tests.xml
+    reports:
+      junit: rapport-tests.xml
