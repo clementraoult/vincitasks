@@ -420,6 +420,8 @@ Dix PR ont leurs checks au vert. La PR n°31 (flask 3.1.3) échoue à l'installa
 
 ![Ruleset : sept checks requis](docs/ruleset-checks-securite.png)
 
+![PR n°36 bloquée par les trois checks de sécurité en échec](docs/pr-bloquee-checks-securite.png)
+
 Problèmes détectés :
 
 | Outil | Règle ou CVE | Fichier ou paquet | Sévérité |
