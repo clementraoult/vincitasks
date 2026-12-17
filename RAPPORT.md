@@ -414,4 +414,31 @@ Dix PR ont leurs checks au vert. La PR n°31 (flask 3.1.3) échoue à l'installa
 | `sca` | pip-audit et Trivy | oui | échec : 25 vulnérabilités dans 4 paquets |
 | `image` | Trivy et SBOM | oui | échec : 11 vulnérabilités HIGH dans l'image |
 
+### Contrôles obligatoires (TP 3B, étape 8)
+
+`Secrets (gitleaks)`, `SAST (Bandit)`, `SCA (pip-audit et Trivy)` et `Image (Trivy et SBOM)` ajoutés aux status checks requis de `main`. Sur le code actuel, le workflow échoue (exécution n°50029123271).
+
+Problèmes détectés :
+
+| Outil | Règle ou CVE | Fichier ou paquet | Sévérité |
+|---|---|---|---|
+| Bandit | B104, écoute sur toutes les interfaces | `wsgi.py:6` | Medium |
+| Bandit | B608, injection SQL | `app/routes.py:72` | Medium |
+| Bandit | B506, `yaml.load` non sûr | `app/routes.py:80` | Medium |
+| pip-audit | PYSEC-2026-2151 | flask 3.0.3 | non fournie |
+| pip-audit | PYSEC-2026-1860, 2044, 2045, 2046, 2320, 3417, 4312 | werkzeug 3.0.3 | non fournie |
+| pip-audit | PYSEC-2026-1471, 1472, 1475 | jinja2 3.1.4 | non fournie |
+| pip-audit | PYSEC-2026-1872, 1873, 2275 | requests 2.31.0 | non fournie |
+| Trivy (image) | CVE-2026-136270 | glibc (`libc-bin`, `libc6`) | HIGH |
+| Trivy (image) | CVE-2026-107494, CVE-2026-124709 | OpenSSL (`libssl3t64`, `openssl`, `openssl-provider-legacy`) | HIGH |
+| Trivy (image) | CVE-2026-124851 | `libzstd1` | HIGH |
+| Trivy (image) | CVE-2026-150246 | `login.defs`, `passwd` | HIGH |
+| Semgrep | `tainted-sql-string` | `app/routes.py:72` | error |
+| Semgrep | `avoid-pyyaml-load` | `app/routes.py:80` | error |
+| Semgrep | `avoid_app_run_with_bad_host` | `wsgi.py:6` | warning |
+
+pip-audit compte 25 vulnérabilités dans 4 paquets, soit 14 identifiants distincts ; il ne donne pas de sévérité. Trivy compte 11 vulnérabilités HIGH, soit 5 CVE distinctes, toutes dans les paquets Debian de l'image de base.
+
+Onglet Security › Code scanning : 20 alertes Semgrep. Les trois du tableau concernent le code de l'application ; les autres portent sur les workflows (actions référencées par tag), `dependabot.yml` et le manifeste Kubernetes.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
