@@ -31,5 +31,7 @@ jobs:
             exit 1
           fi
       - run: bash scripts/deploy.sh production "$IMAGE"
+        env:
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
       - run: bash scripts/smoke-test.sh "$VERSION"
       - run: echo "Retour arrière vers $IMAGE effectué par $GITHUB_ACTOR" >> "$GITHUB_STEP_SUMMARY"

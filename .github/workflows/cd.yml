@@ -74,6 +74,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - run: bash scripts/deploy.sh production "${{ needs.image.outputs.image }}"
+        env:
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
       - run: bash scripts/smoke-test.sh "${{ needs.image.outputs.version }}"
       - run: |
           {
