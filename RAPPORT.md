@@ -486,4 +486,25 @@ Aucune vulnérabilité ne reste sans correctif applicable : les 11 vulnérabilit
 # CVE-2026-00000 exp:2027-01-16
 ```
 
+### Bonus : CodeQL comparé à Semgrep
+
+Job `SAST (CodeQL)` ajouté à `security.yml` (`init@v3` et `analyze@v3`, `queries: security-extended`). Pour comparer les deux outils, le workflow a été lancé sur la branche `test/codeql-comparaison`, qui contient l'ancien code vulnérable.
+
+| Faille | CodeQL | Semgrep |
+|---|---|---|
+| Injection SQL (`app/routes.py`) | `py/sql-injection`, high | `tainted-sql-string`, error |
+| `yaml.load` (`app/routes.py:80`) | `py/unsafe-deserialization`, critical | `avoid-pyyaml-load`, error |
+| `debug=True` (`wsgi.py:6`) | `py/flask-debug`, high | règle personnalisée uniquement (voir plus bas) |
+| Écoute sur `0.0.0.0` (`wsgi.py:6`) | non détecté | `avoid_app_run_with_bad_host`, warning |
+
+Les deux outils trouvent les deux failles principales. CodeQL donne une sévérité de sécurité (high, critical) et détecte `debug=True` sans règle supplémentaire. Semgrep signale l'écoute sur toutes les interfaces et analyse aussi les workflows et les fichiers YAML. Sur le code corrigé, aucun des deux ne remonte d'alerte dans le code de l'application.
+
+### Bonus : règle Semgrep personnalisée
+
+`.semgrep/no-debug-true.yml`, règle `vincitasks-no-debug-true` : le motif `$APP.run(..., debug=True, ...)` est signalé en `ERROR`. Le job `sast` la charge avec `--config .semgrep/`. Sur l'ancien code, elle signale bien `wsgi.py:6`.
+
+### Bonus : signature de l'image avec cosign
+
+Dans `cd.yml`, le job `image` signe l'image par digest avec `cosign sign --yes` en mode sans clé (permission `id-token: write`). Les jobs `deploy-recette` et `deploy-production` lancent `cosign verify` avant le déploiement, en exigeant que la signature vienne du workflow `cd.yml` de ce dépôt.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline

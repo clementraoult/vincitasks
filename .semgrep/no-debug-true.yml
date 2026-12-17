@@ -1,0 +1,6 @@
+rules:
+  - id: vincitasks-no-debug-true
+    languages: [python]
+    severity: ERROR
+    message: debug=True est interdit, le débogueur Flask permet d'exécuter du code à distance.
+    pattern: $APP.run(..., debug=True, ...)
