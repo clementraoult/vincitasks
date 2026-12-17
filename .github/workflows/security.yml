@@ -35,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - run: semgrep scan --config p/python --config p/owasp-top-ten --sarif --output semgrep.sarif
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
         with:
           sarif_file: semgrep.sarif
 
@@ -96,7 +96,7 @@ jobs:
           image-ref: vincitasks:scan
           format: cyclonedx
           output: sbom.cdx.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sbom
           path: sbom.cdx.json
