@@ -390,4 +390,16 @@ Appliqué aux cinq workflows (`ci`, `cd`, `rollback`, `security`, `release-pleas
 
 `.github/dependabot.yml` : écosystèmes `pip`, `github-actions` et `docker`, fréquence hebdomadaire.
 
+Après la fusion, Dependabot a ouvert 11 PR (n°25 à 35), non fusionnées :
+
+| Écosystème | PR | Mises à jour proposées |
+|---|---|---|
+| `pip` | 5 | flask 3.0.3 → 3.1.3, werkzeug 3.0.3 → 3.1.9, jinja2 3.1.4 → 3.1.6, pytest 8.3.3 → 9.2.0, ruff 0.7.4 → 0.17.7 |
+| `github-actions` | 5 | actions/checkout 4.4.0 → 7.0.1, actions/setup-python 5.6.0 → 7.1.0, docker/login-action 3 → 4, docker/metadata-action 5 → 6, gitleaks/gitleaks-action 2 → 3 |
+| `docker` | 1 | python 3.12-slim → 3.15-slim |
+
+![PR ouvertes par Dependabot](docs/dependabot-pr.png)
+
+Dix PR ont leurs checks au vert. La PR n°31 (flask 3.1.3) échoue à l'installation : flask 3.1.3 est incompatible avec `Werkzeug==3.0.3`, encore fixé dans `requirements.txt`. Les deux mises à jour doivent être faites ensemble.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
