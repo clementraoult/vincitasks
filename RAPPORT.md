@@ -445,4 +445,16 @@ pip-audit compte 25 vulnérabilités dans 4 paquets, soit 14 identifiants distin
 
 Onglet Security › Code scanning : 20 alertes Semgrep. Les trois du tableau concernent le code de l'application ; les autres portent sur les workflows (actions référencées par tag), `dependabot.yml` et le manifeste Kubernetes.
 
+### Correction du code (TP 3C, étape 9)
+
+Branche `fix/securite`. Tests de non-régression écrits d'abord dans `tests/test_security.py`, constatés en échec, puis code corrigé.
+
+| Faille | Test de non-régression | Correction | Avant | Après |
+|---|---|---|---|---|
+| Injection SQL dans la recherche (`app/routes.py`) | `?q=' OR '1'='1` ne renvoie aucune tâche | requête paramétrée (`LIKE ?`) | échec : 2 tâches renvoyées | succès |
+| `yaml.load` dans l'import (`app/routes.py`) | un document `!!python/object/apply:os.system` est refusé (400) | `yaml.safe_load`, 400 si le YAML est invalide ou n'est pas une liste | échec : 201 | succès |
+| Serveur de développement (`wsgi.py`) | ni `debug=True` ni `0.0.0.0` dans `wsgi.py` | `app.run(host="127.0.0.1", port=8000)` | échec | succès |
+
+Avant correction : `3 failed`. Après correction : `12 passed` (9 tests existants et 3 nouveaux). `bandit -r app wsgi.py --severity-level medium` : `No issues identified`.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
