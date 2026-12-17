@@ -219,7 +219,7 @@ Résumé de déploiement, après approbation par `landry-sossa` :
 
 ![Résumé du déploiement en production et approbation](docs/cd-resume-production.png)
 
-### Release automatique (TP 2B, étape 8)
+### Release automatique (TP 2C, étape 8)
 
 Le job `release` s'exécute après la production, uniquement sur un tag `v*`, avec la permission `contents: write`.
 
@@ -229,7 +229,7 @@ Le job `release` s'exécute après la production, uniquement sur un tag `v*`, av
 
 Pourquoi `v1.1.0` est un incrément mineur : le champ `priorite` est une fonctionnalité ajoutée de façon rétrocompatible. Il est facultatif (valeur par défaut `normale`), donc un client existant fonctionne comme avant. Rien n'est cassé (pas un majeur) et ce n'est pas une correction de bug (pas un correctif).
 
-### Workflow de retour arrière (TP 2B, étape 9)
+### Workflow de retour arrière (TP 2C, étape 9)
 
 Le workflow `rollback.yml` se lance à la main (`workflow_dispatch`) avec l'entrée obligatoire `version`, dans l'environnement `production`. Il tire l'image `ghcr.io/clementraoult/vincitasks:<version>`, la déploie et lance le test de fumée.
 
@@ -239,7 +239,7 @@ Le workflow `rollback.yml` se lance à la main (`workflow_dispatch`) avec l'entr
 
 ![Échec explicite sur une version inexistante](docs/rollback-echec-version-inexistante.jpeg)
 
-### Exercice d'incident (TP 2B, étape 10)
+### Exercice d'incident (TP 2C, étape 10)
 
 Scénario : la 1.1.0 est déclarée défectueuse, retour à la 1.0.0 avec le workflow Rollback, approuvé par `landry-sossa`.
 
@@ -485,6 +485,21 @@ Aucune vulnérabilité ne reste sans correctif applicable : les 11 vulnérabilit
 # Expiration    : 2027-01-16 (30 jours maximum, règle R8)
 # CVE-2026-00000 exp:2027-01-16
 ```
+
+### Matrice de conformité PSSI (TP 3C, étape 12)
+
+| Règle | Contrôle automatisé | Où dans le pipeline | Preuve produite | Limite ou risque résiduel |
+|---|---|---|---|---|
+| R1 | gitleaks sur l'historique complet, hook pre-commit, Push protection | `security.yml`, job `secrets` (check requis) ; poste du développeur ; GitHub | Résultat du check sur chaque PR, journal du job | Les deux secrets d'origine restent dans l'historique (révoqués, listés dans `.gitleaksignore`). Le délai de révocation de 24 heures n'est pas mesuré par le pipeline. Sur une PR, l'action n'analyse que les commits de la PR. |
+| R2 | PR obligatoire avec 1 approbation et revue d'un code owner ; approbation de l'environnement `production` avec Prevent self-review | Ruleset « Protection main » ; job `deploy-production` de `cd.yml` | Historique des PR, approbation tracée dans l'exécution, résumé de déploiement | Deux relecteurs seulement. Le workflow Rollback passe par l'approbation de l'environnement, mais sans PR. |
+| R3 | pip-audit, Trivy sur les fichiers et sur l'image (HIGH et CRITICAL) | `security.yml`, jobs `sca` et `image` (checks requis) | Résultat des checks, journaux des jobs | Une vulnérabilité publiée après la fusion n'est vue qu'à l'analyse hebdomadaire ou par Dependabot. |
+| R4 | Bandit, bloquant à partir de la sévérité moyenne ; Semgrep et CodeQL en rapport | `security.yml`, jobs `bandit` (check requis), `sast` et `codeql` | Résultat du check, alertes dans Security › Code scanning (SARIF) | Semgrep et CodeQL ne sont pas bloquants. Chaque outil a manqué au moins une faille vue par un autre. |
+| R5 | Analyse Trivy de l'image ; `Dockerfile` sur `python:3.12-slim` avec un utilisateur non root (UID 10001) | `security.yml`, job `image` (check requis) | Journal du job | L'image analysée est construite dans `security.yml`, ce n'est pas celle publiée par `cd.yml`. L'exécution sans root n'est vérifiée par aucun contrôle automatique. |
+| R6 | SBOM au format CycloneDX | `security.yml`, job `image` | Artefact `sbom.cdx.json`, conservé 90 jours | Le SBOM est produit à chaque exécution du workflow de sécurité, il n'est pas attaché à la release ni à l'image publiée. |
+| R7 | `permissions: {}` puis droits job par job, `persist-credentials: false`, secret d'environnement `SECRET_KEY` | Les cinq workflows ; environnement `production` | Fichiers des workflows versionnés | Aucun contrôle bloquant ne vérifie les permissions d'un nouveau workflow. Les secrets GitHub ne sont pas un coffre dédié avec rotation. |
+| R8 | Format d'exception dans `.trivyignore` : identifiant, justification, validé par, expiration | Fichier versionné, modifié par PR | Historique git et revue de la PR | La durée de 30 jours et la validation par le RSSI ne sont pas vérifiées automatiquement. |
+| R9 | **Non couverte** | | | Proposition : analyse dynamique (OWASP ZAP baseline) de la recette après `deploy-recette`, bloquante avant la production. |
+| R10 | Rétention de 90 jours fixée sur l'artefact SBOM | `security.yml`, job `image` | Artefact et journaux des exécutions | Couverte en partie : la rétention des journaux dépend du réglage du dépôt, elle n'est pas fixée par le pipeline. L'artefact JUnit de la CI n'a pas de rétention explicite. |
 
 ### Bonus : CodeQL comparé à Semgrep
 
