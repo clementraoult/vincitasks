@@ -457,4 +457,17 @@ Branche `fix/securite`. Tests de non-régression écrits d'abord dans `tests/tes
 
 Avant correction : `3 failed`. Après correction : `12 passed` (9 tests existants et 3 nouveaux). `bandit -r app wsgi.py --severity-level medium` : `No issues identified`.
 
+### Mise à jour des dépendances (TP 3C, étape 10)
+
+Versions choisies d'après les correctifs indiqués par pip-audit et les PR Dependabot :
+
+| Paquet | Avant | Après |
+|---|---|---|
+| Flask | 3.0.3 | 3.1.3 |
+| Werkzeug | 3.0.3 | 3.1.9 |
+| Jinja2 | 3.1.4 | 3.1.6 |
+| requests | 2.31.0 | 2.33.0 |
+
+`gunicorn` et `PyYAML` n'avaient aucune vulnérabilité connue, ils ne changent pas. Les tests passent (`12 passed`) et `pip-audit -r requirements.txt` répond `No known vulnerabilities found`.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
