@@ -11,6 +11,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     outputs:
       version: ${{ steps.meta.outputs.version }}
       image: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
@@ -41,6 +42,8 @@ jobs:
           build-args: APP_VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - run: cosign sign --yes "ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}"
 
 
   deploy-recette:
@@ -60,6 +63,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - run: >
+          cosign verify
+          --certificate-identity-regexp "^https://github.com/${{ github.repository }}/.github/workflows/cd.yml@"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          "${{ needs.image.outputs.image }}"
       - run: bash scripts/deploy.sh recette "${{ needs.image.outputs.image }}"
       - run: bash scripts/smoke-test.sh "${{ needs.image.outputs.version }}"
 
@@ -80,6 +89,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - run: >
+          cosign verify
+          --certificate-identity-regexp "^https://github.com/${{ github.repository }}/.github/workflows/cd.yml@"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          "${{ needs.image.outputs.image }}"
       - run: bash scripts/deploy.sh production "${{ needs.image.outputs.image }}"
         env:
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
