@@ -404,14 +404,14 @@ Dix PR ont leurs checks au vert. La PR n°31 (flask 3.1.3) échoue à l'installa
 
 ### Pipeline de sécurité (TP 3B, étape 7)
 
-`security.yml` : déclencheurs `push` sur `main`, `pull_request`, `schedule` (lundi 6 h UTC) et `workflow_dispatch`. Cinq jobs en parallèle. Première exécution, sur la PR n°36 :
+`security.yml` : déclencheurs `push` sur `main`, `pull_request`, `schedule` hebdomadaire et `workflow_dispatch`. Jobs en parallèle. Première exécution, sur la PR n°36 :
 
-| Job | Outil | Bloquant | Résultat | Constat |
-|---|---|---|---|---|
-| `secrets` | gitleaks | oui | succès | aucune fuite |
-| `sast` | Semgrep | non | succès | rapport SARIF envoyé dans Code scanning, dont l'injection SQL (`app/routes.py:72`) et `yaml.load` (`app/routes.py:80`) |
-| `bandit` | Bandit | oui | échec | 3 alertes Medium : B104 (`wsgi.py:6`), B608 (`app/routes.py:72`), B506 (`app/routes.py:80`) |
-| `sca` | pip-audit et Trivy | oui | échec | pip-audit : 25 vulnérabilités dans 4 paquets (dont flask, werkzeug, jinja2) ; Trivy `fs` : aucune HIGH ou CRITICAL corrigeable |
-| `image` | Trivy et SBOM | oui | échec | 11 vulnérabilités HIGH dans les paquets Debian de l'image de base (glibc, OpenSSL…) ; SBOM CycloneDX archivé 90 jours |
+| Job | Outil | Bloquant | Résultat |
+|---|---|---|---|
+| `secrets` | gitleaks | oui | succès |
+| `sast` | Semgrep | non | succès, rapport SARIF envoyé |
+| `bandit` | Bandit | oui | échec : 3 alertes Medium (B104, B608, B506) |
+| `sca` | pip-audit et Trivy | oui | échec : 25 vulnérabilités dans 4 paquets |
+| `image` | Trivy et SBOM | oui | échec : 11 vulnérabilités HIGH dans l'image |
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
