@@ -272,4 +272,92 @@ Résultat : depuis `v1.1.0`, `main` a reçu des commits `feat:`, l'action a donc
 
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
+### Inventaire des secrets (TP 3A, étape 1)
+
+`gitleaks detect -v` (version 8.16.0) : 46 commits analysés, 2 fuites, toutes deux dans le commit `6cbba09` (import du code de départ).
+
+| Fichier et ligne | Règle gitleaks | Vrai secret ou faux positif ? | Justification |
+|---|---|---|---|
+| `app/config.py:9` | `aws-access-token` | Vrai secret | Identifiant de clé d'accès au format AWS (`AKIA…`), écrit en dur dans `STORAGE_ACCESS_KEY_ID`. |
+| `app/config.py:10` | `generic-api-key` | Vrai secret | Clé secrète associée, écrite en dur dans `STORAGE_SECRET_ACCESS_KEY`. Le commentaire de la ligne 7 confirme que ces valeurs doivent sortir du code. |
+
+`bandit -r app wsgi.py` (version 1.9.3) remonte deux alertes B105 :
+
+| Fichier et ligne | Valeur signalée |
+|---|---|
+| `app/config.py:8` | `SECRET_KEY` |
+| `app/config.py:10` | `STORAGE_SECRET_ACCESS_KEY` |
+
+Les deux outils ne trouvent pas la même chose : seule la ligne 10 est commune.
+
+- gitleaks reconnaît la **forme de la valeur** (préfixe `AKIA`, chaîne à forte entropie) et parcourt tout l'historique git. Il ne voit pas la ligne 8, dont la valeur est une phrase lisible.
+- bandit analyse le **code Python** et se fie au **nom de la variable** (`secret`, `password`, `token`…). Il ne voit pas la ligne 9, dont le nom `STORAGE_ACCESS_KEY_ID` ne contient aucun de ces mots, et il ne regarde que les fichiers actuels.
+
+### Procédure de remédiation (TP 3A, étape 2)
+
+Procédure à appliquer si ces secrets étaient réels. Le dépôt est public : les secrets sont considérés comme compromis depuis le commit `6cbba09` du 15/12.
+
+**Quoi faire en premier : révoquer.** Un secret publié reste exploitable tant qu'il est valide, quoi qu'on fasse dans le dépôt.
+
+Ordre des actions :
+
+1. Révoquer la clé de stockage (`STORAGE_ACCESS_KEY_ID` et `STORAGE_SECRET_ACCESS_KEY`) chez le fournisseur et en générer une nouvelle.
+2. Remplacer `SECRET_KEY` par une nouvelle valeur. Les sessions signées avec l'ancienne deviennent invalides.
+3. Fournir les nouvelles valeurs à l'application hors du code : variables d'environnement, secrets GitHub Actions.
+4. Vérifier qu'aucun usage frauduleux n'a eu lieu (voir plus bas).
+5. Retirer les valeurs du code et empêcher la récidive : gitleaks dans le pipeline et en hook pre-commit.
+6. Décider de la réécriture de l'historique, puis rédiger un compte rendu de l'incident.
+
+**Qui prévenir :**
+
+- l'équipe et le responsable du projet, dès la découverte ;
+- le responsable sécurité (RSSI) ;
+- l'administrateur du compte de stockage, qui révoque la clé et fournit les journaux ;
+- le délégué à la protection des données si des données personnelles ont pu être consultées (notification à la CNIL sous 72 heures).
+
+**Comment vérifier qu'aucun usage frauduleux n'a eu lieu :**
+
+- journaux d'accès du fournisseur de stockage, filtrés sur l'identifiant de la clé, depuis la date du commit : adresses IP, régions et opérations inhabituelles ;
+- facturation et ressources créées sur le compte ;
+- journaux de l'application : sessions ou actions anormales, puisque `SECRET_KEY` permet de forger des sessions.
+
+**Faut-il réécrire l'historique Git ?** Seulement en complément, jamais à la place de la révocation.
+
+| | |
+|---|---|
+| Avantages | Le secret n'apparaît plus dans l'historique, ni dans les prochains clones. Les scanners ne le signalent plus. |
+| Risques | Tous les identifiants de commit changent : force push sur `main` (interdit par le ruleset, à désactiver temporairement), clones et PR en cours à refaire, signatures et tags à recréer. |
+| Ce que cela ne résout pas | Le secret a déjà pu être copié : clones, forks, caches, robots qui scannent les dépôts publics. Les anciens commits restent accessibles par leur identifiant sur GitHub tant que le support ne les a pas purgés. |
+
+Décision ici : révocation et rotation suffisent, l'historique n'est pas réécrit. Une fois la clé révoquée, la valeur présente dans l'historique ne donne plus aucun accès.
+
+### Externalisation des secrets (TP 3A, étape 3)
+
+- `app/config.py` : les trois valeurs en dur sont remplacées par `os.environ.get("NOM", "")`.
+- Secret d'environnement `SECRET_KEY` ajouté à l'environnement `production`.
+
+  ![Secret SECRET_KEY de l'environnement production](docs/secret-environnement-production.png)
+
+- `scripts/deploy.sh` passe la variable au conteneur (`-e SECRET_KEY`) ; le job `deploy-production` la fournit via `env:`.
+- Les tests passent toujours : `9 passed`.
+
+### gitleaks en CI et en pre-commit (TP 3A, étape 4)
+
+Workflow `.github/workflows/security.yml`, job `Secrets (gitleaks)`.
+
+**Le job échoue-t-il alors que les secrets sont retirés ?** Sur l'historique complet, oui : gitleaks analyse chaque commit, et les valeurs sont toujours dans le commit `6cbba09`, même si elles ont disparu des fichiers actuels.
+
+| Analyse | Commits analysés | Résultat |
+|---|---|---|
+| `gitleaks detect` en local, tout l'historique | 48 | 2 fuites |
+| Job sur la PR n°23 | 2 | aucune fuite |
+
+Sur une PR, `gitleaks-action` n'analyse que les commits de la PR : le job y est donc passé au vert, les deux commits de la PR ne contenant aucun secret.
+
+`.gitleaksignore` liste les empreintes (`Fingerprint`) des deux secrets révoqués, avec la date de révocation en commentaire. Après ajout, l'analyse de tout l'historique ne remonte plus aucune fuite.
+
+Hook pre-commit : `gitleaks` ajouté à `.pre-commit-config.yaml`, puis `pre-commit install`. Tentative de commit d'un faux jeton `ghp_` suivi de 36 caractères : commit refusé, règle `github-pat`.
+
+Secret Protection et Push protection sont activés sur le dépôt.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
