@@ -358,6 +358,8 @@ Sur une PR, `gitleaks-action` n'analyse que les commits de la PR : le job y est 
 
 Hook pre-commit : `gitleaks` ajouté à `.pre-commit-config.yaml`, puis `pre-commit install`. Tentative de commit d'un faux jeton `ghp_` suivi de 36 caractères : commit refusé, règle `github-pat`.
 
+![Commit d'un faux jeton refusé par le hook gitleaks](docs/pre-commit-gitleaks-refus.png)
+
 Secret Protection et Push protection sont activés sur le dépôt.
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
