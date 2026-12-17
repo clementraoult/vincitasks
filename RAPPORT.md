@@ -358,6 +358,36 @@ Sur une PR, `gitleaks-action` n'analyse que les commits de la PR : le job y est 
 
 Hook pre-commit : `gitleaks` ajouté à `.pre-commit-config.yaml`, puis `pre-commit install`. Tentative de commit d'un faux jeton `ghp_` suivi de 36 caractères : commit refusé, règle `github-pat`.
 
+![Commit d'un faux jeton refusé par le hook gitleaks](docs/pre-commit-gitleaks-refus.png)
+
 Secret Protection et Push protection sont activés sur le dépôt.
+
+![Secret Protection et Push protection activés](docs/secret-protection.png)
+
+### Durcissement des workflows (TP 3A, étape 5)
+
+Appliqué aux cinq workflows (`ci`, `cd`, `rollback`, `security`, `release-please`) :
+
+- `permissions: {}` au niveau du workflow, puis les droits job par job :
+
+  | Workflow | Job | Permissions |
+  |---|---|---|
+  | `ci.yml` | `lint`, `test` | `contents: read` |
+  | `cd.yml` | `image` | `contents: read`, `packages: write` |
+  | `cd.yml` | `deploy-recette`, `deploy-production` | `contents: read`, `packages: read` |
+  | `cd.yml` | `release` | `contents: write` |
+  | `rollback.yml` | `rollback` | `contents: read`, `packages: read` |
+  | `security.yml` | `secrets` | `contents: read` |
+  | `release-please.yml` | `release-please` | `contents: write`, `pull-requests: write` |
+
+- `persist-credentials: false` sur tous les `actions/checkout` : aucun job ne pousse avec git.
+- Actions épinglées par SHA de commit complet, version en commentaire :
+  - `actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0`
+  - `actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0`
+- Aucune commande `run:` n'utilise `${{ github.event... }}`.
+
+### Dependabot (TP 3A, étape 6)
+
+`.github/dependabot.yml` : écosystèmes `pip`, `github-actions` et `docker`, fréquence hebdomadaire.
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
