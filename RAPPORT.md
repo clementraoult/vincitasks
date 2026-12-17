@@ -470,4 +470,19 @@ Versions choisies d'après les correctifs indiqués par pip-audit et les PR Depe
 
 `gunicorn` et `PyYAML` n'avaient aucune vulnérabilité connue, ils ne changent pas. Les tests passent (`12 passed`) et `pip-audit -r requirements.txt` répond `No known vulnerabilities found`.
 
+### Exception documentée (TP 3C, étape 11)
+
+Aucune vulnérabilité ne reste sans correctif applicable : les 11 vulnérabilités HIGH de l'image venaient de paquets Debian déjà corrigés en amont, appliqués par `apt-get upgrade` dans le `Dockerfile`.
+
+`.trivyignore` contient donc une exception fictive, en commentaire, pour montrer le format :
+
+```
+# Identifiant   : CVE-2026-00000
+# Justification : bibliothèque présente dans l'image de base mais jamais
+#                 appelée par l'application ; aucun correctif publié.
+# Validé par    : Deen (@deen380)
+# Expiration    : 2027-01-16 (30 jours maximum, règle R8)
+# CVE-2026-00000 exp:2027-01-16
+```
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
