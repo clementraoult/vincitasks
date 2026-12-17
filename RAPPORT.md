@@ -384,7 +384,7 @@ Appliqué aux cinq workflows (`ci`, `cd`, `rollback`, `security`, `release-pleas
 - Actions épinglées par SHA de commit complet, version en commentaire :
   - `actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0`
   - `actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0`
-  - dans `security.yml`, après signalement par Semgrep : `aquasecurity/trivy-action` (v0.36.0), `github/codeql-action/upload-sarif` (v3.39.7) et `actions/upload-artifact` (v4.6.2)
+  - dans `security.yml` : `aquasecurity/trivy-action` (v0.36.0), puis `github/codeql-action/upload-sarif` (v3.39.7) et `actions/upload-artifact` (v4.6.2) après leur signalement par Semgrep
 - Aucune commande `run:` n'utilise `${{ github.event... }}`.
 
 ### Dependabot (TP 3A, étape 6)
