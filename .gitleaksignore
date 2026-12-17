@@ -1,0 +1,3 @@
+# Secrets révoqués le 17/12/2026 (procédure de remédiation, TP 3A étape 2)
+6cbba091dcf5537b7c31128d55ff80b6cbb07c39:app/config.py:aws-access-token:9
+6cbba091dcf5537b7c31128d55ff80b6cbb07c39:app/config.py:generic-api-key:10
