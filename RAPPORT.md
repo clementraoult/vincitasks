@@ -418,6 +418,8 @@ Dix PR ont leurs checks au vert. La PR n°31 (flask 3.1.3) échoue à l'installa
 
 `Secrets (gitleaks)`, `SAST (Bandit)`, `SCA (pip-audit et Trivy)` et `Image (Trivy et SBOM)` ajoutés aux status checks requis de `main`. Sur le code actuel, le workflow échoue (exécution n°50029123271).
 
+![Ruleset : sept checks requis](docs/ruleset-checks-securite.png)
+
 Problèmes détectés :
 
 | Outil | Règle ou CVE | Fichier ou paquet | Sévérité |
