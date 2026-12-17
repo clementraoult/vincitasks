@@ -384,10 +384,106 @@ Appliqué aux cinq workflows (`ci`, `cd`, `rollback`, `security`, `release-pleas
 - Actions épinglées par SHA de commit complet, version en commentaire :
   - `actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0`
   - `actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0`
+  - dans `security.yml` : `aquasecurity/trivy-action` (v0.36.0), puis `github/codeql-action/upload-sarif` (v3.39.7) et `actions/upload-artifact` (v4.6.2) après leur signalement par Semgrep
 - Aucune commande `run:` n'utilise `${{ github.event... }}`.
 
 ### Dependabot (TP 3A, étape 6)
 
 `.github/dependabot.yml` : écosystèmes `pip`, `github-actions` et `docker`, fréquence hebdomadaire.
+
+Après la fusion, Dependabot a ouvert 11 PR (n°25 à 35), non fusionnées :
+
+| Écosystème | PR | Mises à jour proposées |
+|---|---|---|
+| `pip` | 5 | flask 3.0.3 → 3.1.3, werkzeug 3.0.3 → 3.1.9, jinja2 3.1.4 → 3.1.6, pytest 8.3.3 → 9.2.0, ruff 0.7.4 → 0.17.7 |
+| `github-actions` | 5 | actions/checkout 4.4.0 → 7.0.1, actions/setup-python 5.6.0 → 7.1.0, docker/login-action 3 → 4, docker/metadata-action 5 → 6, gitleaks/gitleaks-action 2 → 3 |
+| `docker` | 1 | python 3.12-slim → 3.15-slim |
+
+![PR ouvertes par Dependabot](docs/dependabot-pr.png)
+
+Dix PR ont leurs checks au vert. La PR n°31 (flask 3.1.3) échoue à l'installation : flask 3.1.3 est incompatible avec `Werkzeug==3.0.3`, encore fixé dans `requirements.txt`. Les deux mises à jour doivent être faites ensemble.
+
+### Pipeline de sécurité (TP 3B, étape 7)
+
+`security.yml` : déclencheurs `push` sur `main`, `pull_request`, `schedule` hebdomadaire et `workflow_dispatch`. Jobs en parallèle. Première exécution, sur la PR n°36 :
+
+| Job | Outil | Bloquant | Résultat |
+|---|---|---|---|
+| `secrets` | gitleaks | oui | succès |
+| `sast` | Semgrep | non | succès, rapport SARIF envoyé |
+| `bandit` | Bandit | oui | échec : 3 alertes Medium (B104, B608, B506) |
+| `sca` | pip-audit et Trivy | oui | échec : 25 vulnérabilités dans 4 paquets |
+| `image` | Trivy et SBOM | oui | échec : 11 vulnérabilités HIGH dans l'image |
+
+### Contrôles obligatoires (TP 3B, étape 8)
+
+`Secrets (gitleaks)`, `SAST (Bandit)`, `SCA (pip-audit et Trivy)` et `Image (Trivy et SBOM)` ajoutés aux status checks requis de `main`. Sur le code actuel, le workflow échoue (exécution n°50029123271).
+
+![Ruleset : sept checks requis](docs/ruleset-checks-securite.png)
+
+![PR n°36 bloquée par les trois checks de sécurité en échec](docs/pr-bloquee-checks-securite.png)
+
+Problèmes détectés :
+
+| Outil | Règle ou CVE | Fichier ou paquet | Sévérité |
+|---|---|---|---|
+| Bandit | B104, écoute sur toutes les interfaces | `wsgi.py:6` | Medium |
+| Bandit | B608, injection SQL | `app/routes.py:72` | Medium |
+| Bandit | B506, `yaml.load` non sûr | `app/routes.py:80` | Medium |
+| pip-audit | PYSEC-2026-2151 | flask 3.0.3 | non fournie |
+| pip-audit | PYSEC-2026-1860, 2044, 2045, 2046, 2320, 3417, 4312 | werkzeug 3.0.3 | non fournie |
+| pip-audit | PYSEC-2026-1471, 1472, 1475 | jinja2 3.1.4 | non fournie |
+| pip-audit | PYSEC-2026-1872, 1873, 2275 | requests 2.31.0 | non fournie |
+| Trivy (image) | CVE-2026-136270 | glibc (`libc-bin`, `libc6`) | HIGH |
+| Trivy (image) | CVE-2026-107494, CVE-2026-124709 | OpenSSL (`libssl3t64`, `openssl`, `openssl-provider-legacy`) | HIGH |
+| Trivy (image) | CVE-2026-124851 | `libzstd1` | HIGH |
+| Trivy (image) | CVE-2026-150246 | `login.defs`, `passwd` | HIGH |
+| Semgrep | `tainted-sql-string` | `app/routes.py:72` | error |
+| Semgrep | `avoid-pyyaml-load` | `app/routes.py:80` | error |
+| Semgrep | `avoid_app_run_with_bad_host` | `wsgi.py:6` | warning |
+
+pip-audit compte 25 vulnérabilités dans 4 paquets, soit 14 identifiants distincts ; il ne donne pas de sévérité. Trivy compte 11 vulnérabilités HIGH, soit 5 CVE distinctes, toutes dans les paquets Debian de l'image de base.
+
+Onglet Security › Code scanning : 20 alertes Semgrep. Les trois du tableau concernent le code de l'application ; les autres portent sur les workflows (actions référencées par tag), `dependabot.yml` et le manifeste Kubernetes.
+
+### Correction du code (TP 3C, étape 9)
+
+Branche `fix/securite`. Tests de non-régression écrits d'abord dans `tests/test_security.py`, constatés en échec, puis code corrigé.
+
+| Faille | Test de non-régression | Correction | Avant | Après |
+|---|---|---|---|---|
+| Injection SQL dans la recherche (`app/routes.py`) | `?q=' OR '1'='1` ne renvoie aucune tâche | requête paramétrée (`LIKE ?`) | échec : 2 tâches renvoyées | succès |
+| `yaml.load` dans l'import (`app/routes.py`) | un document `!!python/object/apply:os.system` est refusé (400) | `yaml.safe_load`, 400 si le YAML est invalide ou n'est pas une liste | échec : 201 | succès |
+| Serveur de développement (`wsgi.py`) | ni `debug=True` ni `0.0.0.0` dans `wsgi.py` | `app.run(host="127.0.0.1", port=8000)` | échec | succès |
+
+Avant correction : `3 failed`. Après correction : `12 passed` (9 tests existants et 3 nouveaux). `bandit -r app wsgi.py --severity-level medium` : `No issues identified`.
+
+### Mise à jour des dépendances (TP 3C, étape 10)
+
+Versions choisies d'après les correctifs indiqués par pip-audit et les PR Dependabot :
+
+| Paquet | Avant | Après |
+|---|---|---|
+| Flask | 3.0.3 | 3.1.3 |
+| Werkzeug | 3.0.3 | 3.1.9 |
+| Jinja2 | 3.1.4 | 3.1.6 |
+| requests | 2.31.0 | 2.33.0 |
+
+`gunicorn` et `PyYAML` n'avaient aucune vulnérabilité connue, ils ne changent pas. Les tests passent (`12 passed`) et `pip-audit -r requirements.txt` répond `No known vulnerabilities found`.
+
+### Exception documentée (TP 3C, étape 11)
+
+Aucune vulnérabilité ne reste sans correctif applicable : les 11 vulnérabilités HIGH de l'image venaient de paquets Debian déjà corrigés en amont, appliqués par `apt-get upgrade` dans le `Dockerfile`.
+
+`.trivyignore` contient donc une exception fictive, en commentaire, pour montrer le format :
+
+```
+# Identifiant   : CVE-2026-00000
+# Justification : bibliothèque présente dans l'image de base mais jamais
+#                 appelée par l'application ; aucun correctif publié.
+# Validé par    : Deen (@deen380)
+# Expiration    : 2027-01-16 (30 jours maximum, règle R8)
+# CVE-2026-00000 exp:2027-01-16
+```
 
 ## Jour 4 – DAST, non-régression, performance du pipeline

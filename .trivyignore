@@ -1,0 +1,10 @@
+# Exceptions aux scans Trivy. Aucune exception réelle à ce jour.
+#
+# Format d'une exception (exemple fictif, laissé en commentaire) :
+#
+# Identifiant   : CVE-2026-00000
+# Justification : bibliothèque présente dans l'image de base mais jamais
+#                 appelée par l'application ; aucun correctif publié.
+# Validé par    : Deen (@deen380)
+# Expiration    : 2027-01-16 (30 jours maximum, règle R8)
+# CVE-2026-00000 exp:2027-01-16
