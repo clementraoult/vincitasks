@@ -6,6 +6,8 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 # Image finale : ne reprend que les dépendances installées et le code
 FROM python:3.12-slim
+# Applique les correctifs de sécurité Debian publiés depuis la construction de l'image de base
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /install /usr/local
 COPY wsgi.py .
