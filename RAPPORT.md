@@ -362,4 +362,6 @@ Hook pre-commit : `gitleaks` ajouté à `.pre-commit-config.yaml`, puis `pre-com
 
 Secret Protection et Push protection sont activés sur le dépôt.
 
+![Secret Protection et Push protection activés](docs/secret-protection.png)
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
