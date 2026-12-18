@@ -524,6 +524,8 @@ Dans `cd.yml`, le job `image` signe l'image par digest avec `cosign sign --yes` 
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
 
+Dépôt de référence : https://github.com/clementraoult/vincitasks (branche `main`). Tout le travail du jour 4 y est fait, par PR.
+
 ### DAST avec OWASP ZAP (étape 1)
 
 Branche `tp4`, PR #40. Le DAST (analyse dynamique) teste l'application en fonctionnement, par des requêtes HTTP, là où les outils du jour 3 lisaient le code sans l'exécuter. C'est le contrôle demandé par la règle R9 de la PSSI, notée « non couverte » dans la matrice du jour 3.
@@ -569,6 +571,35 @@ Deux limites :
 
 - GitHub ne prend en compte `workflow_run` et `workflow_dispatch` que pour un workflow présent sur la branche par défaut. Le premier scan n'est donc possible qu'après la fusion de la PR.
 - Le CD ne se termine qu'après l'approbation de l'environnement `production`. Déclenché par `workflow_run`, le DAST passe donc après la mise en production, alors que R9 le demande avant. L'application analysée est par ailleurs reconstruite sur le runner, ce n'est pas l'image publiée par le CD.
+
+**Premier scan.** Après la fusion de la PR #40, le workflow a été lancé à la main sur `main` ([exécution 50312557016](https://github.com/clementraoult/vincitasks/actions/runs/50312557016), 1 min 27 s). La construction, le démarrage, le test de santé et la création de la tâche passent ; l'étape du scan échoue, les deux rapports sont archivés dans l'artefact `zap-rapport`.
+
+```
+IGNORE: Storable and Cacheable Content [10049] x 4
+WARN-NEW: Content Security Policy (CSP) Header Not Set [10038] x 2
+WARN-NEW: Permissions Policy Header Not Set [10063] x 3
+WARN-NEW: Cross-Origin-Resource-Policy Header Missing or Invalid [90004] x 1
+FAIL-NEW: X-Content-Type-Options Header Missing [10021] x 1
+FAIL-NEW: 1	FAIL-INPROG: 0	WARN-NEW: 3	WARN-INPROG: 0	INFO: 0	IGNORE: 1	PASS: 63
+```
+
+![Rapport ZAP du premier scan : 1 alerte moyenne, 3 faibles, 1 information](docs/zap-rapport-avant.png)
+
+ZAP (version 2.17.1) a visité 4 adresses : `/tasks` (200), `/`, `/robots.txt` et `/sitemap.xml` (404). 63 règles passent, 5 alertes sont levées, aucune de risque élevé. Le scan échoue à cause de la seule alerte en `FAIL` : avec l'option `-I`, les `WARN` ne changent pas le code de retour.
+
+**Décision pour chaque alerte.**
+
+| Règle | Alerte | Risque (ZAP) | Où | Décision | Justification |
+|---|---|---|---|---|---|
+| 10021 | X-Content-Type-Options Header Missing | faible | `/tasks` | FAIL | Sans `nosniff`, un navigateur peut interpréter une réponse autrement que selon son type déclaré. La correction tient en un en-tête, rien ne justifie de la tolérer. |
+| 10038 | Content Security Policy (CSP) Header Not Set | moyen | `/`, `/robots.txt` | FAIL (était WARN) | C'est l'alerte la plus grave du scan. La PSSI rend bloquantes les anomalies de sévérité moyenne ou supérieure pour l'analyse du code (R4), la même exigence est appliquée ici à l'analyse dynamique. |
+| 10063 | Permissions Policy Header Not Set | faible | pages 404 | WARN | L'application est une API JSON, elle n'utilise aucune fonction du navigateur (caméra, géolocalisation). L'alerte ne touche que les pages d'erreur. Elle reste visible dans le rapport. |
+| 90004 | Cross-Origin-Resource-Policy Header Missing or Invalid | faible | `/tasks` | WARN | Protège contre la lecture de la réponse depuis un autre site. L'API n'a ni authentification ni cookie, l'exposition est limitée. À traiter avec l'ajout d'une authentification. |
+| 10049 | Storable and Cacheable Content | information | les 4 adresses | IGNORE | Niveau information. La même règle signale aussi l'état voulu (« Non-Storable Content ») une fois `Cache-Control: no-store` en place, elle ne peut donc pas être bloquante. Le contrôle est porté par le test des en-têtes de l'étape 2. |
+
+Les règles 10063 et 90004, absentes du fichier de départ, sont écrites dans `zap-rules.tsv` pour que la décision soit versionnée. Une règle absente du fichier est traitée en `WARN` par défaut.
+
+Lien avec la PSSI : ce scan est le contrôle demandé par R9 (tests dynamiques de la recette). Le fichier `zap-rules.tsv` est versionné et modifié par PR, donc toute règle passée en `WARN` ou `IGNORE` est une dérogation relue et tracée (R2, R8). Les rapports archivés servent de preuve (R10).
 
 ### Correction des en-têtes et test de non-régression (étape 2)
 
