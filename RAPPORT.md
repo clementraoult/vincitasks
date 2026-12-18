@@ -523,3 +523,49 @@ Les deux outils trouvent les deux failles principales. CodeQL donne une sévéri
 Dans `cd.yml`, le job `image` signe l'image par digest avec `cosign sign --yes` en mode sans clé (permission `id-token: write`). Les jobs `deploy-recette` et `deploy-production` lancent `cosign verify` avant le déploiement, en exigeant que la signature vienne du workflow `cd.yml` de ce dépôt.
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
+
+### DAST avec OWASP ZAP (étape 1)
+
+Branche `tp4`, PR #40. Le DAST (analyse dynamique) teste l'application en fonctionnement, par des requêtes HTTP, là où les outils du jour 3 lisaient le code sans l'exécuter. C'est le contrôle demandé par la règle R9 de la PSSI, notée « non couverte » dans la matrice du jour 3.
+
+**Fichier de règles.** `zap-rules.tsv`, copié depuis les ressources à la racine du dépôt. Une ligne par règle : identifiant, tabulation, action, tabulation, commentaire. Les séparateurs sont de vraies tabulations (vérifié avec `cat -A`, qui les affiche `^I`).
+
+| Identifiant | Action de départ | Alerte |
+|---|---|---|
+| 10021 | FAIL | X-Content-Type-Options Header Missing |
+| 10038 | WARN | Content Security Policy (CSP) Header Not Set |
+| 10049 | IGNORE | Non-Storable Content |
+
+`FAIL` fait échouer le scan, `WARN` signale sans bloquer, `IGNORE` masque l'alerte.
+
+**Workflow.** `.github/workflows/dast.yml`, un seul job `DAST (OWASP ZAP)` :
+
+| Demande de l'énoncé | Réalisation |
+|---|---|
+| Déclenché après le CD | `on.workflow_run` avec `workflows: [CD]` et `types: [completed]` |
+| Déclenché manuellement | `on.workflow_dispatch` |
+| Seulement si le CD a réussi | `if: github.event_name == 'workflow_dispatch' \|\| github.event.workflow_run.conclusion == 'success'` |
+| Code analysé | `actions/checkout` sur `github.event.workflow_run.head_sha`, le commit que le CD vient de déployer (ou la branche choisie en lancement manuel) |
+| Recette simulée, comme au jour 2 | `docker build -t vincitasks:dast --build-arg APP_VERSION=dast .`, puis `scripts/deploy.sh recette vincitasks:dast` et `scripts/smoke-test.sh dast`, qui attend que `/health` réponde avec la bonne version |
+| Tâche de test | `curl` en `POST` sur `/tasks`, pour que la page analysée ne soit pas vide |
+| Scan baseline | commande de l'énoncé : `zap-baseline.py -t http://localhost:8000/tasks -c zap-rules.tsv -r zap-rapport.html -J zap-rapport.json -I` |
+| Archivage des rapports | `actions/upload-artifact@v4` avec `if: always()`, artefact `zap-rapport` |
+
+Détail de la commande de scan :
+
+| Élément | Rôle |
+|---|---|
+| `chmod a+w "$PWD"` | le conteneur ZAP tourne avec un autre utilisateur que le runner, il lui faut le droit d'écrire les rapports dans le dossier monté |
+| `--network host` | le conteneur partage le réseau du runner, donc `localhost:8000` désigne bien l'application |
+| `-v "$PWD:/zap/wrk:rw"` | monte le dépôt dans le conteneur : ZAP y lit `zap-rules.tsv` et y écrit les rapports |
+| `zap-baseline.py` | scan passif : ZAP parcourt l'application pendant une minute et analyse les réponses, sans lancer d'attaque |
+| `-c zap-rules.tsv` | applique les décisions FAIL, WARN et IGNORE |
+| `-r` et `-J` | rapports HTML et JSON |
+| `-I` | une alerte en WARN ne fait pas échouer le scan, seule une alerte en FAIL le fait |
+
+Le workflow suit le durcissement du jour 3 : `permissions: {}` au niveau du workflow, `contents: read` sur le job, `persist-credentials: false`, action `checkout` référencée par SHA.
+
+Deux limites :
+
+- GitHub ne prend en compte `workflow_run` et `workflow_dispatch` que pour un workflow présent sur la branche par défaut. Le premier scan n'est donc possible qu'après la fusion de la PR.
+- Le CD ne se termine qu'après l'approbation de l'environnement `production`. Déclenché par `workflow_run`, le DAST passe donc après la mise en production, alors que R9 le demande avant. L'application analysée est par ailleurs reconstruite sur le runner, ce n'est pas l'image publiée par le CD.
