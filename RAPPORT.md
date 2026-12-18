@@ -604,7 +604,7 @@ Le premier scan ZAP a identifié les en-têtes manquants `X-Content-Type-Options
 | `Content-Security-Policy` | `default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'` | Limite strictement les ressources, objets et cadres autorisés |
 | `Cache-Control` | `no-store` | Évite le stockage de données applicatives sensibles dans les caches |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Désactive les API navigateur sensibles inutilisées |
-| `Cross-Origin-Resource-Policy` | `same-origin` | Limite le chargement croissant des ressources |
+| `Cross-Origin-Resource-Policy` | `same-origin` | Limite le chargement des ressources depuis un autre site |
 
 J'ai ajouté `tests/test_en_tetes.py`. Il vérifie les en-têtes sur `/health`, `/tasks` et `POST /tasks`. Le second scan ZAP a terminé avec `FAIL-NEW: 0`, `WARN-NEW: 0`, `IGNORE: 1` et `PASS: 67`.
 
@@ -626,7 +626,7 @@ Les règles ZAP ont été complétées :
 
 Le test `tests/test_iast.py` instrumente la connexion SQLite pendant les tests. Une sonde remplace `execute()`, inspecte le texte SQL et recherche le marqueur `ZZTAINTZZ`. Si une donnée utilisateur apparaît directement dans le SQL au lieu d'être passée en paramètre lié, la sonde enregistre une alerte.
 
-Preuve sur l'ancien code : sur le commit vulnérable `a888cd9`, le test IAST a échoué avec `1 failed, 2 passed`. ZAP/IAST a détecté :
+Preuve sur l'ancien code : sur le commit vulnérable `a888cd9`, le test IAST a échoué avec `1 failed, 2 passed`. La sonde a détecté :
 
 ```text
 SELECT * FROM tasks WHERE title LIKE '%ZZTAINTZZ%'
@@ -639,3 +639,112 @@ Preuve sur le code corrigé : `pytest tests/test_iast.py` termine avec `3 passed
 ![Succès du test IAST sur `main` : 3 passed](docs/iast-succes-code-corrige.png)
 
 Ce test ne détecte pas les injections dans des puits d'évaluation non surveillés, les failles XSS ou CSRF, les problèmes d'authentification, les vulnérabilités de dépendances, ni les erreurs de configuration. Il est limité aux données qui utilisent le chemin `execute()` instrumenté et aux marqueurs visibles dans le texte SQL.
+
+Dans VinciTasks, deux des trois failles du jour 3 lui échappent : le `yaml.load` de l'import, car la donnée dangereuse est interprétée par la bibliothèque YAML et n'atteint jamais `execute()`, et le serveur de développement (`debug=True`, écoute sur `0.0.0.0`), qui est un défaut de configuration sans aucun flux de données.
+
+### Performance du pipeline (étape 4)
+
+**Durées avant.** Relevées sur les dernières exécutions sur `main` avant optimisation (fusion de la PR #42), et sur le dernier scan DAST.
+
+| Workflow | Durée avant | Détail |
+|---|---|---|
+| CI | 51 s | lint 8 s, puis les deux jobs de tests |
+| Sécurité | 60 s | six jobs en parallèle, le plus long est `Image (Trivy et SBOM)`, 54 s |
+| CD | 77 s jusqu'à l'attente d'approbation | image 33 s, recette 20 s, puis attente de l'approbation de `production` |
+| DAST | 94 s | dont environ une minute d'exploration par ZAP |
+
+**Optimisations appliquées** (PR #43). Deux options de l'énoncé étaient déjà en place : le cache des couches Docker dans le CD (`cache-from` et `cache-to: type=gha`, jour 2) et `concurrency` sur la CI (jour 1).
+
+| Optimisation | Où | Effet |
+|---|---|---|
+| `paths-ignore: ["**.md", "docs/**"]` | déclencheur `push` de `ci.yml`, `security.yml` et `cd.yml` | une fusion qui ne touche que la documentation ne relance plus le pipeline |
+| `concurrency` avec `cancel-in-progress: true` | `security.yml` | un nouveau push sur la même branche annule l'analyse en cours, devenue inutile |
+| `timeout-minutes` (5 à 15 minutes) | tous les jobs des six workflows | un job bloqué est arrêté au lieu de tourner jusqu'à la limite par défaut de 6 heures |
+
+Le filtre `paths-ignore` est posé sur `push` et pas sur `pull_request`. Sur une PR, les checks sont obligatoires : si le workflow ne démarre pas, GitHub attend un résultat qui n'arrive jamais et la PR reste bloquée. Une PR de documentation passe donc toujours les contrôles, c'est sa fusion qui ne relance plus rien.
+
+**Durées après.**
+
+| Workflow | Durée avant | Optimisation | Durée après |
+|---|---|---|---|
+| CI | 51 s | `paths-ignore` sur `push`, `timeout-minutes` | 54 s sur une fusion de code (PR #43) ; non déclenché sur une fusion de documentation (PR #44) |
+| Sécurité | 60 s | `paths-ignore` sur `push`, `concurrency`, `timeout-minutes` | 56 s sur une fusion de code ; non déclenché sur une fusion de documentation |
+| CD | 77 s | `paths-ignore` sur `push`, `timeout-minutes` | 90 s sur une fusion de code ; non déclenché sur une fusion de documentation |
+| DAST | 94 s | `timeout-minutes` | 95 s |
+
+Lecture des résultats :
+
+- La durée d'une exécution isolée ne change pas, les écarts (3 à 13 s) sont ceux d'un runner à l'autre. `concurrency` et `timeout-minutes` n'accélèrent pas une exécution, ils évitent des exécutions inutiles ou bloquées.
+- Le gain mesuré vient de `paths-ignore` : la fusion de la PR #44 (`RAPPORT.md` et captures) n'a déclenché ni CI, ni Sécurité, ni CD, là où la fusion de la PR #42, de même nature, en avait lancé trois (51 s, 60 s et 77 s). Seul Release Please a tourné.
+- Effet secondaire utile : une fusion de documentation ne crée plus d'exécution CD en attente d'approbation de la production.
+
+### Indicateurs DORA et SLO (étape 5)
+
+`scripts/dora.py`, copié depuis les ressources, lancé le 18/12/2026 :
+
+```text
+$ python scripts/dora.py --jours 7
+=== Indicateurs DORA sur 7 jours ===
+Fréquence de déploiement : 5, soit 0.71 par jour
+Délai de mise en production : médiane 4.1 min
+Taux d'échec des changements : 60 % (3 rollback(s))
+Temps de restauration (rollback) : médiane 2.9 min
+
+=== Performance de la CI (122 exécutions) ===
+Durée médiane : 0.6 min, p95 : 1.1 min
+Taux de succès : 89 %
+SLO 95 % des CI < 10 min : respecté
+```
+
+Hypothèses du script et critique :
+
+| Indicateur | Hypothèse du script | Critique |
+|---|---|---|
+| Fréquence de déploiement | un déploiement = une exécution du CD terminée avec succès | Les 5 déploiements datent tous du 16/12. Les 14 exécutions du CD lancées depuis attendent l'approbation de `production` : elles ne sont ni réussies ni en échec, le script les ignore. Deux des cinq sont des tags (`v1.0.0`, `v1.1.0`) qui redéploient un commit déjà livré depuis `main`. |
+| Délai de mise en production | date du commit → fin du CD réussi | La date est celle du commit de fusion, pas celle du premier commit de la branche : le temps de développement et de relecture n'est pas compté. Le délai dépend surtout de la vitesse à laquelle quelqu'un approuve la production. |
+| Taux d'échec des changements | (CD en échec + rollbacks) / CD terminés | Les 60 % viennent de 3 exécutions du workflow Rollback, toutes faites pour les exercices du jour 2, dont une lancée exprès avec une version inexistante. Aucun CD n'est en échec. Le script compte un rollback même quand il échoue, et ne sait pas distinguer un exercice d'un incident. |
+| Temps de restauration | durée d'exécution du workflow Rollback | Il mesure le temps d'exécution du retour arrière (attente d'approbation comprise), pas le temps entre la détection de l'incident et le retour du service. |
+| Performance de la CI | toutes les exécutions terminées | Sur 122 exécutions : 108 succès, 6 échecs, 1 annulée, 7 en `action_required` (PR de robots en attente d'autorisation, durée nulle). Ces 8 dernières font baisser le taux de succès et la médiane sans être de vrais résultats. Le SLO de 10 minutes est très large pour une CI d'une minute. |
+
+Ces hypothèses conviennent à un TP, pas à une équipe : sept jours et cinq déploiements ne donnent pas de statistique fiable. Pour une vraie équipe, il faudrait :
+
+- compter un déploiement par succès du job `deploy-production`, et traiter à part les exécutions en attente d'approbation ;
+- mesurer le délai depuis le premier commit de la PR ;
+- relier un échec à un incident réel (alerte de supervision, ticket, correctif urgent) et non au seul lancement d'un workflow ;
+- mesurer la restauration entre l'alerte et le retour à la normale ;
+- exclure les exécutions des robots et les exercices, et observer sur plusieurs semaines ;
+- fixer un SLO proche de la réalité, par exemple 95 % des CI en moins de 3 minutes.
+
+### Analyse de cause d'un échec (étape 6)
+
+Échec choisi : la PR #41 (étapes 2 et 3), approuvée et verte, que GitHub refusait de fusionner.
+
+**1. Symptôme.** Le 18/12, sur la PR #41 : 2 approbations, 11 checks au vert, et le message « Merging is blocked – Commits must have verified signatures ». Aucun workflow n'est en échec, le refus vient de la protection de la branche `main`.
+
+![PR #41 : approuvée, 11 checks au vert, fusion bloquée pour commit non signé](docs/pr41-commit-non-signe.png)
+
+**2. Composant défaillant.** La configuration, et non le code : le commit `6fdf343` de la PR ne portait pas de signature (GitHub : `verified: false`, raison `unsigned`), alors que le ruleset de `main` exige des commits signés depuis le jour 1.
+
+**3. Cinq pourquoi.**
+
+1. Pourquoi la fusion est-elle refusée ? Le ruleset de `main` exige des commits signés et vérifiés, et le commit de la PR ne l'est pas.
+2. Pourquoi ce commit n'est-il pas signé ? Il a été créé sur le poste d'un contributeur dont le Git n'est pas configuré pour signer.
+3. Pourquoi ce poste n'est-il pas configuré ? La signature a été mise en place au jour 1 sur le poste du propriétaire du dépôt. Rien dans le dépôt n'explique à un nouveau contributeur qu'elle est obligatoire ni comment l'activer.
+4. Pourquoi ne le découvre-t-on qu'au moment de fusionner ? GitHub n'évalue cette règle qu'à la fusion. Aucun check de la PR ne la vérifie : tout était vert, les relecteurs avaient approuvé.
+5. Pourquoi aucun check ne la vérifie-t-il ? La signature a été traitée comme un réglage de la plateforme, pas comme un contrôle du pipeline. Elle n'avait jamais été éprouvée avec un deuxième contributeur.
+
+**Cause principale.** Une exigence (commits signés) appliquée seulement en bout de chaîne, sans documentation pour les contributeurs ni contrôle précoce dans le pipeline.
+
+**4. Correction et contrôle ajouté.**
+
+- Correction : le commit a été recréé avec une signature (`61137f8`, auteur d'origine conservé, contenu identique) et poussé avec `git push --force-with-lease`. Le push a fait tomber les deux approbations (règle « dismiss stale approvals »), il a fallu approuver de nouveau avant de fusionner.
+- Contrôle ajouté : job `Commits signés` dans `ci.yml`, exécuté sur chaque PR. Il interroge l'API GitHub et échoue si un commit de la PR n'est pas vérifié, en donnant son identifiant et son auteur. Le problème est signalé dès le premier push, avant la relecture, au lieu d'apparaître après les approbations. La requête a été vérifiée sur l'ancien commit `6fdf343`, qu'elle signale bien comme non signé.
+- Limite : ce job n'est pas ajouté aux checks obligatoires, c'est le ruleset qui continue de bloquer. Il ne remplace pas la configuration de la signature sur chaque poste.
+
+### Mise à jour de la matrice PSSI
+
+La règle R9, notée « non couverte » au jour 3, l'est maintenant :
+
+| Règle | Contrôle automatisé | Où dans le pipeline | Preuve produite | Limite ou risque résiduel |
+|---|---|---|---|---|
+| R9 | Scan dynamique OWASP ZAP (baseline) d'une recette simulée, décisions FAIL, WARN et IGNORE versionnées dans `zap-rules.tsv` ; test de non-régression des en-têtes | `dast.yml`, après le CD (`workflow_run`) ou à la main ; `tests/test_en_tetes.py` dans la CI | Artefact `zap-rapport` (HTML et JSON), journal de l'exécution | Le scan est passif, il ne lance aucune attaque. Déclenché à la fin du CD, il passe après l'approbation de la production et non avant. L'application analysée est reconstruite sur le runner, ce n'est pas l'image publiée. |
