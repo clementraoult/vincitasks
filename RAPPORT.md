@@ -686,6 +686,8 @@ Lecture des résultats :
 
 ![Fusion de la PR #44 (commit `641d865`) : exécution de Release Please, seul workflow déclenché par ce push](docs/fusion-44-release-please.png)
 
+![Liste des exécutions du CD : la plus récente est celle de la PR #43, la fusion de la PR #44 n'en a créé aucune](docs/cd-liste-en-attente.png)
+
 ### Indicateurs DORA et SLO (étape 5)
 
 `scripts/dora.py`, copié depuis les ressources, lancé le 18/12/2026 :
@@ -713,6 +715,8 @@ Hypothèses du script et critique :
 | Taux d'échec des changements | (CD en échec + rollbacks) / CD terminés | Les 60 % viennent de 3 exécutions du workflow Rollback, toutes faites pour les exercices du jour 2, dont une lancée exprès avec une version inexistante. Aucun CD n'est en échec. Le script compte un rollback même quand il échoue, et ne sait pas distinguer un exercice d'un incident. |
 | Temps de restauration | durée d'exécution du workflow Rollback | Il mesure le temps d'exécution du retour arrière (attente d'approbation comprise), pas le temps entre la détection de l'incident et le retour du service. |
 | Performance de la CI | toutes les exécutions terminées | Sur 122 exécutions : 108 succès, 6 échecs, 1 annulée, 7 en `action_required` (PR de robots en attente d'autorisation, durée nulle). Ces 8 dernières font baisser le taux de succès et la médiane sans être de vrais résultats. Le SLO de 10 minutes est très large pour une CI d'une minute. |
+
+La liste des exécutions du CD (capture de l'étape 4) le montre : une seule exécution terminée, en 13 min 40 s dont 80 s de jobs, et toutes les autres en « Waiting », invisibles pour le script.
 
 Ces hypothèses conviennent à un TP, pas à une équipe : sept jours et cinq déploiements ne donnent pas de statistique fiable. Pour une vraie équipe, il faudrait :
 
