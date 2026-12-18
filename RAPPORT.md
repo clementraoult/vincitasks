@@ -574,14 +574,7 @@ Deux limites :
 
 **Premier scan.** Après la fusion de la PR #40, le workflow a été lancé à la main sur `main` ([exécution 50312557016](https://github.com/clementraoult/vincitasks/actions/runs/50312557016), 1 min 27 s). La construction, le démarrage, le test de santé et la création de la tâche passent ; l'étape du scan échoue, les deux rapports sont archivés dans l'artefact `zap-rapport`.
 
-```
-IGNORE: Storable and Cacheable Content [10049] x 4
-WARN-NEW: Content Security Policy (CSP) Header Not Set [10038] x 2
-WARN-NEW: Permissions Policy Header Not Set [10063] x 3
-WARN-NEW: Cross-Origin-Resource-Policy Header Missing or Invalid [90004] x 1
-FAIL-NEW: X-Content-Type-Options Header Missing [10021] x 1
-FAIL-NEW: 1	FAIL-INPROG: 0	WARN-NEW: 3	WARN-INPROG: 0	INFO: 0	IGNORE: 1	PASS: 63
-```
+![Journal du premier scan : étape « Scan baseline OWASP ZAP » en échec, 1 FAIL, 3 WARN, 1 IGNORE, 63 PASS](docs/dast-premier-scan-echec.png)
 
 ![Rapport ZAP du premier scan : 1 alerte moyenne, 3 faibles, 1 information](docs/zap-rapport-avant.png)
 
@@ -615,6 +608,12 @@ Le premier scan ZAP a identifié les en-têtes manquants `X-Content-Type-Options
 
 J'ai ajouté `tests/test_en_tetes.py`. Il vérifie les en-têtes sur `/health`, `/tasks` et `POST /tasks`. Le second scan ZAP a terminé avec `FAIL-NEW: 0`, `WARN-NEW: 0`, `IGNORE: 1` et `PASS: 67`.
 
+![Exécution DAST n°3, après correction : toutes les étapes au vert, dont le scan baseline](docs/dast-scan-apres-correction.png)
+
+![Résumé de la même exécution : artefact `zap-rapport` archivé (rapports HTML et JSON)](docs/dast-artefact-zap-rapport.png)
+
+![`pytest tests/test_en_tetes.py -v` : 3 passed](docs/pytest-en-tetes.png)
+
 Les règles ZAP ont été complétées :
 
 | Identifiant | Action | Justification |
@@ -633,6 +632,10 @@ Preuve sur l'ancien code : sur le commit vulnérable `a888cd9`, le test IAST a �
 SELECT * FROM tasks WHERE title LIKE '%ZZTAINTZZ%'
 ```
 
+![Échec du test IAST sur le commit vulnérable `a888cd9` : 1 failed, 2 passed](docs/iast-echec-ancien-code.png)
+
 Preuve sur le code corrigé : `pytest tests/test_iast.py` termine avec `3 passed`.
+
+![Succès du test IAST sur `main` : 3 passed](docs/iast-succes-code-corrige.png)
 
 Ce test ne détecte pas les injections dans des puits d'évaluation non surveillés, les failles XSS ou CSRF, les problèmes d'authentification, les vulnérabilités de dépendances, ni les erreurs de configuration. Il est limité aux données qui utilisent le chemin `execute()` instrumenté et aux marqueurs visibles dans le texte SQL.
