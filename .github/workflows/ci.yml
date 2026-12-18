@@ -54,3 +54,23 @@ jobs:
         with:
           name: rapport-tests-${{ matrix.python-version }}
           path: rapport-tests.xml
+
+  signatures:
+    name: Commits signés
+    # Détecte dès la PR un commit non signé, que le ruleset ne refuse qu'au moment de la fusion
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          non_signes=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/commits" --paginate \
+            --jq '.[] | select(.commit.verification.verified | not) | .sha[0:7] + " " + .commit.author.name')
+          if [ -n "$non_signes" ]; then
+            echo "::error::Commits non signés, la fusion sera refusée : $non_signes"
+            exit 1
+          fi
