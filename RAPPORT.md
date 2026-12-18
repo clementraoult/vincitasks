@@ -594,6 +594,10 @@ Les règles 10063 et 90004, absentes du fichier de départ, sont écrites dans `
 
 Lien avec la PSSI : ce scan est le contrôle demandé par R9 (tests dynamiques de la recette). Le fichier `zap-rules.tsv` est versionné et modifié par PR, donc toute règle passée en `WARN` ou `IGNORE` est une dérogation relue et tracée (R2, R8). Les rapports archivés servent de preuve (R10).
 
+**Déclenchement automatique.** Les premiers scans ont été lancés à la main, parce que les exécutions du CD restaient en attente d'approbation de la production. Une fois la production approuvée sur le CD de la PR #43, le CD s'est terminé à 15:29:27 UTC (13 min 40 s, attente comprise) et le DAST est parti seul à 15:29:29, par l'événement `workflow_run` ([exécution 50327013482](https://github.com/clementraoult/vincitasks/actions/runs/50327013482), succès en 1 min 29 s).
+
+![CD de la PR #43 terminé après approbation de la production : image 36 s, recette 19 s, production 25 s](docs/cd-fusion-43-production.png)
+
 ### Correction des en-têtes et test de non-régression (étape 2)
 
 Le premier scan ZAP a identifié les en-têtes manquants `X-Content-Type-Options` et `Content-Security-Policy`. J'ai ajouté une fonction `@app.after_request` dans `app/__init__.py` afin d'appliquer systématiquement les en-têtes suivants à toutes les réponses :
@@ -672,11 +676,15 @@ Le filtre `paths-ignore` est posé sur `push` et pas sur `pull_request`. Sur une
 | CD | 77 s | `paths-ignore` sur `push`, `timeout-minutes` | 90 s sur une fusion de code ; non déclenché sur une fusion de documentation |
 | DAST | 94 s | `timeout-minutes` | 95 s |
 
+![Workflow Sécurité sur la fusion de la PR #43 (commit `4122ae0`) : six jobs, 56 s au total](docs/securite-apres-fusion-43.png)
+
 Lecture des résultats :
 
 - La durée d'une exécution isolée ne change pas, les écarts (3 à 13 s) sont ceux d'un runner à l'autre. `concurrency` et `timeout-minutes` n'accélèrent pas une exécution, ils évitent des exécutions inutiles ou bloquées.
 - Le gain mesuré vient de `paths-ignore` : la fusion de la PR #44 (`RAPPORT.md` et captures) n'a déclenché ni CI, ni Sécurité, ni CD, là où la fusion de la PR #42, de même nature, en avait lancé trois (51 s, 60 s et 77 s). Seul Release Please a tourné.
 - Effet secondaire utile : une fusion de documentation ne crée plus d'exécution CD en attente d'approbation de la production.
+
+![Fusion de la PR #44 (commit `641d865`) : exécution de Release Please, seul workflow déclenché par ce push](docs/fusion-44-release-please.png)
 
 ### Indicateurs DORA et SLO (étape 5)
 
@@ -739,6 +747,9 @@ Ces hypothèses conviennent à un TP, pas à une équipe : sept jours et cinq d�
 
 - Correction : le commit a été recréé avec une signature (`61137f8`, auteur d'origine conservé, contenu identique) et poussé avec `git push --force-with-lease`. Le push a fait tomber les deux approbations (règle « dismiss stale approvals »), il a fallu approuver de nouveau avant de fusionner.
 - Contrôle ajouté : job `Commits signés` dans `ci.yml`, exécuté sur chaque PR. Il interroge l'API GitHub et échoue si un commit de la PR n'est pas vérifié, en donnant son identifiant et son auteur. Le problème est signalé dès le premier push, avant la relecture, au lieu d'apparaître après les approbations. La requête a été vérifiée sur l'ancien commit `6fdf343`, qu'elle signale bien comme non signé.
+
+  ![PR #45 : job `Commits signés` au vert dans la CI](docs/pr45-commits-signes.png)
+
 - Limite : ce job n'est pas ajouté aux checks obligatoires, c'est le ruleset qui continue de bloquer. Il ne remplace pas la configuration de la signature sur chaque poste.
 
 ### Mise à jour de la matrice PSSI
