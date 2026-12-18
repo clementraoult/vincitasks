@@ -1,0 +1,43 @@
+name: DAST
+on:
+  workflow_run:
+    workflows: [CD]
+    types: [completed]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  zap:
+    name: DAST (OWASP ZAP)
+    # Lancement manuel, ou CD terminé avec succès
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # Le commit que le CD vient de déployer (ou la branche choisie en lancement manuel)
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      # Recette simulée sur le runner, comme au jour 2
+      - run: docker build -t vincitasks:dast --build-arg APP_VERSION=dast .
+      - run: bash scripts/deploy.sh recette vincitasks:dast
+      - run: bash scripts/smoke-test.sh dast
+      - name: Création d'une tâche de test
+        run: >
+          curl -fsS -X POST http://localhost:8000/tasks
+          -H "Content-Type: application/json"
+          -d '{"title": "Tâche de test DAST"}'
+      - name: Scan baseline OWASP ZAP
+        run: |
+          chmod a+w "$PWD"
+          docker run --rm --network host -v "$PWD:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:8000/tasks -c zap-rules.tsv \
+            -r zap-rapport.html -J zap-rapport.json -I
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zap-rapport
+          path: |
+            zap-rapport.html
+            zap-rapport.json
