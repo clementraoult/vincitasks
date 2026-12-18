@@ -1,6 +1,6 @@
 # Rapport de TP – CI/CD M1
 
-Nom(s) : Clément Raoult, Deen (@deen380)
+Nom(s) : Clément Raoult, Deen (@deen380), Landry Sossa (@landry-sossa)
 Dépôt : https://github.com/clementraoult/vincitasks
 
 ## Jour 1 – Contrôle des changements et premier pipeline
@@ -602,7 +602,7 @@ Lien avec la PSSI : ce scan est le contrôle demandé par R9 (tests dynamiques d
 
 ### Correction des en-têtes et test de non-régression (étape 2)
 
-Le premier scan ZAP a identifié les en-têtes manquants `X-Content-Type-Options` et `Content-Security-Policy`. J'ai ajouté une fonction `@app.after_request` dans `app/__init__.py` afin d'appliquer systématiquement les en-têtes suivants à toutes les réponses :
+Le premier scan ZAP a identifié les en-têtes manquants `X-Content-Type-Options` et `Content-Security-Policy`. Une fonction `@app.after_request` ajoutée dans `app/__init__.py` applique les en-têtes suivants à toutes les réponses :
 
 | En-tête | Valeur | Protection |
 |---|---|---|
@@ -612,7 +612,7 @@ Le premier scan ZAP a identifié les en-têtes manquants `X-Content-Type-Options
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Désactive les API navigateur sensibles inutilisées |
 | `Cross-Origin-Resource-Policy` | `same-origin` | Limite le chargement des ressources depuis un autre site |
 
-J'ai ajouté `tests/test_en_tetes.py`. Il vérifie les en-têtes sur `/health`, `/tasks` et `POST /tasks`. Le second scan ZAP a terminé avec `FAIL-NEW: 0`, `WARN-NEW: 0`, `IGNORE: 1` et `PASS: 67`.
+`tests/test_en_tetes.py` vérifie les en-têtes sur `/health`, `/tasks` et `POST /tasks`. Le scan relancé sur la branche de correction (exécution n°2) se termine avec `FAIL-NEW: 0`, `WARN-NEW: 0`, `IGNORE: 1` et `PASS: 67`. Le résultat est identique sur l'exécution n°3, où la règle 10038 (CSP) est passée en `FAIL`.
 
 ![Exécution DAST n°3, après correction : toutes les étapes au vert, dont le scan baseline](docs/dast-scan-apres-correction.png)
 
@@ -683,7 +683,7 @@ Le filtre `paths-ignore` est posé sur `push` et pas sur `pull_request`. Sur une
 Lecture des résultats :
 
 - La durée d'une exécution isolée ne change pas, les écarts (3 à 13 s) sont ceux d'un runner à l'autre. `concurrency` et `timeout-minutes` n'accélèrent pas une exécution, ils évitent des exécutions inutiles ou bloquées.
-- Le gain mesuré vient de `paths-ignore` : la fusion de la PR #44 (`RAPPORT.md` et captures) n'a déclenché ni CI, ni Sécurité, ni CD, là où la fusion de la PR #42, de même nature, en avait lancé trois (51 s, 60 s et 77 s). Seul Release Please a tourné.
+- Le gain mesuré vient de `paths-ignore` : la fusion de la PR #44 (`RAPPORT.md` et captures) n'a déclenché ni CI, ni Sécurité, ni CD, là où toute fusion en lançait trois jusque-là (51 s, 60 s et 77 s pour la PR #42). Seul Release Please a tourné.
 - Effet secondaire utile : une fusion de documentation ne crée plus d'exécution CD en attente d'approbation de la production.
 
 ![Fusion de la PR #44 (commit `641d865`) : exécution de Release Please, seul workflow déclenché par ce push](docs/fusion-44-release-please.png)
@@ -712,13 +712,13 @@ Hypothèses du script et critique :
 
 | Indicateur | Hypothèse du script | Critique |
 |---|---|---|
-| Fréquence de déploiement | un déploiement = une exécution du CD terminée avec succès | Les 5 déploiements datent tous du 16/12. Les 14 exécutions du CD lancées depuis attendent l'approbation de `production` : elles ne sont ni réussies ni en échec, le script les ignore. Deux des cinq sont des tags (`v1.0.0`, `v1.1.0`) qui redéploient un commit déjà livré depuis `main`. |
+| Fréquence de déploiement | un déploiement = une exécution du CD terminée avec succès | Les 5 déploiements datent tous du 16/12. Les 14 exécutions du CD lancées depuis attendent l'approbation de `production` : elles ne sont ni réussies ni en échec, le script les ignore. Deux des cinq viennent de tags (`v1.0.0`, `v1.1.0`), et celui de `v1.0.0` redéploie un commit déjà livré depuis `main`. |
 | Délai de mise en production | date du commit → fin du CD réussi | La date est celle du commit de fusion, pas celle du premier commit de la branche : le temps de développement et de relecture n'est pas compté. Le délai dépend surtout de la vitesse à laquelle quelqu'un approuve la production. |
 | Taux d'échec des changements | (CD en échec + rollbacks) / CD terminés | Les 60 % viennent de 3 exécutions du workflow Rollback, toutes faites pour les exercices du jour 2, dont une lancée exprès avec une version inexistante. Aucun CD n'est en échec. Le script compte un rollback même quand il échoue, et ne sait pas distinguer un exercice d'un incident. |
 | Temps de restauration | durée d'exécution du workflow Rollback | Il mesure le temps d'exécution du retour arrière (attente d'approbation comprise), pas le temps entre la détection de l'incident et le retour du service. |
 | Performance de la CI | toutes les exécutions terminées | Sur 122 exécutions : 108 succès, 6 échecs, 1 annulée, 7 en `action_required` (PR de robots en attente d'autorisation, durée nulle). Ces 8 dernières font baisser le taux de succès et la médiane sans être de vrais résultats. Le SLO de 10 minutes est très large pour une CI d'une minute. |
 
-La liste des exécutions du CD (capture de l'étape 4) le montre : une seule exécution terminée, en 13 min 40 s dont 80 s de jobs, et toutes les autres en « Waiting », invisibles pour le script.
+La liste des exécutions du CD (capture de l'étape 4) le montre : parmi les exécutions récentes, une seule est terminée, en 13 min 40 s dont 80 s de jobs (production approuvée après le lancement du script). Toutes les autres sont en « Waiting », invisibles pour le script.
 
 Ces hypothèses conviennent à un TP, pas à une équipe : sept jours et cinq déploiements ne donnent pas de statistique fiable. Pour une vraie équipe, il faudrait :
 
@@ -745,7 +745,7 @@ Ces hypothèses conviennent à un TP, pas à une équipe : sept jours et cinq d�
 2. Pourquoi ce commit n'est-il pas signé ? Il a été créé sur le poste d'un contributeur dont le Git n'est pas configuré pour signer.
 3. Pourquoi ce poste n'est-il pas configuré ? La signature a été mise en place au jour 1 sur le poste du propriétaire du dépôt. Rien dans le dépôt n'explique à un nouveau contributeur qu'elle est obligatoire ni comment l'activer.
 4. Pourquoi ne le découvre-t-on qu'au moment de fusionner ? GitHub n'évalue cette règle qu'à la fusion. Aucun check de la PR ne la vérifie : tout était vert, les relecteurs avaient approuvé.
-5. Pourquoi aucun check ne la vérifie-t-il ? La signature a été traitée comme un réglage de la plateforme, pas comme un contrôle du pipeline. Elle n'avait jamais été éprouvée avec un deuxième contributeur.
+5. Pourquoi aucun check ne la vérifie-t-il ? La signature a été traitée comme un réglage de la plateforme, pas comme un contrôle du pipeline. Jusque-là, les autres contributeurs n'avaient créé que des commits de fusion depuis l'interface de GitHub, que la plateforme signe elle-même : la règle n'avait jamais été éprouvée avec un commit créé sur un autre poste.
 
 **Cause principale.** Une exigence (commits signés) appliquée seulement en bout de chaîne, sans documentation pour les contributeurs ni contrôle précoce dans le pipeline.
 
