@@ -2,16 +2,21 @@ name: Security
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
     branches: [main]
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 permissions: {}
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   secrets:
     name: Secrets (gitleaks)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -26,6 +31,7 @@ jobs:
   sast:
     name: SAST (Semgrep)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     container: semgrep/semgrep
     permissions:
       contents: read
@@ -42,6 +48,7 @@ jobs:
   bandit:
     name: SAST (Bandit)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -57,6 +64,7 @@ jobs:
   sca:
     name: SCA (pip-audit et Trivy)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -78,6 +86,7 @@ jobs:
   image:
     name: Image (Trivy et SBOM)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -105,6 +114,7 @@ jobs:
   codeql:
     name: SAST (CodeQL)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       security-events: write
