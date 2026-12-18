@@ -569,3 +569,39 @@ Deux limites :
 
 - GitHub ne prend en compte `workflow_run` et `workflow_dispatch` que pour un workflow présent sur la branche par défaut. Le premier scan n'est donc possible qu'après la fusion de la PR.
 - Le CD ne se termine qu'après l'approbation de l'environnement `production`. Déclenché par `workflow_run`, le DAST passe donc après la mise en production, alors que R9 le demande avant. L'application analysée est par ailleurs reconstruite sur le runner, ce n'est pas l'image publiée par le CD.
+
+### Correction des en-têtes et test de non-régression (étape 2)
+
+Le premier scan ZAP a identifié les en-têtes manquants `X-Content-Type-Options` et `Content-Security-Policy`. J'ai ajouté une fonction `@app.after_request` dans `app/__init__.py` afin d'appliquer systématiquement les en-têtes suivants à toutes les réponses :
+
+| En-tête | Valeur | Protection |
+|---|---|---|
+| `X-Content-Type-Options` | `nosniff` | Empêche le navigateur d'interpréter un fichier avec un type de contenu différent du type déclaré |
+| `Content-Security-Policy` | `default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'` | Limite strictement les ressources, objets et cadres autorisés |
+| `Cache-Control` | `no-store` | Évite le stockage de données applicatives sensibles dans les caches |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Désactive les API navigateur sensibles inutilisées |
+| `Cross-Origin-Resource-Policy` | `same-origin` | Limite le chargement croissant des ressources |
+
+J'ai ajouté `tests/test_en_tetes.py`. Il vérifie les en-têtes sur `/health`, `/tasks` et `POST /tasks`. Le second scan ZAP a terminé avec `FAIL-NEW: 0`, `WARN-NEW: 0`, `IGNORE: 1` et `PASS: 67`.
+
+Les règles ZAP ont été complétées :
+
+| Identifiant | Action | Justification |
+|---|---|---|
+| 10055 | WARN | CSP renforcée, alerte résiduelle de cohérence sans perte fonctionnelle |
+| 10063 | WARN | Permissions Policy ajoutée; l'API laisse peu de surface matérielle aux navigateurs |
+| 90004 | WARN | `Cross-Origin-Resource-Policy: same-origin` ajouté pour limiter les accès croisés |
+
+### IAST pédagogique (étape 3)
+
+Le test `tests/test_iast.py` instrumente la connexion SQLite pendant les tests. Une sonde remplace `execute()`, inspecte le texte SQL et recherche le marqueur `ZZTAINTZZ`. Si une donnée utilisateur apparaît directement dans le SQL au lieu d'être passée en paramètre lié, la sonde enregistre une alerte.
+
+Preuve sur l'ancien code : sur le commit vulnérable `a888cd9`, le test IAST a échoué avec `1 failed, 2 passed`. ZAP/IAST a détecté :
+
+```text
+SELECT * FROM tasks WHERE title LIKE '%ZZTAINTZZ%'
+```
+
+Preuve sur le code corrigé : `pytest tests/test_iast.py` termine avec `3 passed`.
+
+Ce test ne détecte pas les injections dans des puits d'évaluation non surveillés, les failles XSS ou CSRF, les problèmes d'authentification, les vulnérabilités de dépendances, ni les erreurs de configuration. Il est limité aux données qui utilisent le chemin `execute()` instrumenté et aux marqueurs visibles dans le texte SQL.
