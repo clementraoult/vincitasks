@@ -598,6 +598,8 @@ Lien avec la PSSI : ce scan est le contrôle demandé par R9 (tests dynamiques d
 
 ![CD de la PR #43 terminé après approbation de la production : image 36 s, recette 19 s, production 25 s](docs/cd-fusion-43-production.png)
 
+![Liste des exécutions DAST : la n°5 est déclenchée par la fin du CD (« completed »), les quatre précédentes ont été lancées à la main](docs/dast-liste-declenchement-auto.png)
+
 ### Correction des en-têtes et test de non-régression (étape 2)
 
 Le premier scan ZAP a identifié les en-têtes manquants `X-Content-Type-Options` et `Content-Security-Policy`. J'ai ajouté une fonction `@app.after_request` dans `app/__init__.py` afin d'appliquer systématiquement les en-têtes suivants à toutes les réponses :
